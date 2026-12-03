@@ -22,11 +22,16 @@ public:
 	bool saveSwitchData();
 
 	void configSendSwitchSection(WiFiClient &client, const char *toast);
+	void configSendSwitchConfigSection(WiFiClient &client);
+	void configSendSwitchActionSection(WiFiClient &client, const char *toast);
+
 	void setSwitchParameters();
 	void resetSwitchParameters();
 	bool setSwitchParametersFromServer();
 	void toggleSwitchEnable();
 	void toggleSwitchAutomatic();
+	void switchTheSwitch();
+	void pollSwitchState();
 
 private:
 	DataSaver *switchConfigDataSaver;
@@ -45,7 +50,7 @@ private:
 	void processIncomingPacket(String &incomingPacket, String &loc);
 	String getDeviceFriendlyName(String &loc);
 
-	void perhapsAskForSwitchAddress();
+	void perhapsAskForSwitchAddress(bool force);
 
 	String switchAddress();
 	int getSwitchState();

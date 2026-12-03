@@ -17,7 +17,9 @@
 #include "temperature_logger.h"
 #include "MsgLogHandler.h"
 
-char g_switchname[MAXSWITCHNAMELEN] = "Dishwasher fanX";						// NEED TO MAKE THESE NON VOLATILE
+// ============================== globals ==============================
+
+char g_switchname[MAXSWITCHNAMELEN] = "Dishwasher fanX";	// must only use strlen, strcmp, etc
 int g_switchenabled = 1, g_switchauto = 0;
 int g_switchon = 20, g_switchoff = 60;						// in tenths of a degree
 
@@ -54,14 +56,19 @@ bool SwitchController::restoreSwitchData() {
 	return true;
 }
 
-// the only routes to register for the switch controller are for the configuration buttons
+// the only routes to register for the switch controller are for the configuration buttons & polling
 
 void SwitchController::registerSwitchRoutes(ESP8266WebServer &httpServer) {
 	httpServer.on("/setswitchparameters", HTTP_GET, [this]() { this->setSwitchParameters(); });
 	httpServer.on("/resetswitchparameters", HTTP_GET, [this]() { this->resetSwitchParameters(); });
 	httpServer.on("/toggleswenable", HTTP_GET, [this]() { this->toggleSwitchEnable(); });
 	httpServer.on("/toggleswauto", HTTP_GET, [this]() { this->toggleSwitchAutomatic(); });
+	httpServer.on("/switchtheswitch", HTTP_GET, [this]() { this->switchTheSwitch(); });
+	httpServer.on("/pollswitchstate", HTTP_GET, [this]() { this->pollSwitchState(); });
 }
+
+
+// ============================== http handlers ==============================
 
 bool SwitchController::setSwitchParametersFromServer() {
 	ESP8266WebServer &httpServer = webhandler->getServer();
@@ -86,7 +93,7 @@ void SwitchController::setSwitchParameters() {
 	} else {
 		MSGE("*set* failed setting switch parameters");
 	}
-	configSendSwitchSection(client, good ? "setting parameters successful" : "setting parameters failed");
+	configSendSwitchSection(client, good ? "saving parameters successful" : "saving parameters failed");
 }
 
 void SwitchController::resetSwitchParameters() {
@@ -96,6 +103,51 @@ void SwitchController::resetSwitchParameters() {
 	//sendTimeInfo(client, timeInfoSection, "parameters reset");
 }
 
+void SwitchController::toggleSwitchEnable() {
+	WiFiClient &client = webhandler->sendHeaderToClient();
+	g_switchenabled = ! g_switchenabled;
+	bool good = saveSwitchData();
+	MSGV("sending configuration switch info after (un)setting enable");
+	configSendSwitchSection(client, g_switchenabled ? "switch enabled" : "switch disabled");
+	// 	- not needed as perhapsAskForSwitchAddress() checks g_switchenabled, etc., every time
+	//	if (g_switchenabled && strlen(g_switchname) != 0 && switchAddress() == "") {
+	//		perhapsAskForSwitchAddress(true);
+	//	}
+}
+
+void SwitchController::toggleSwitchAutomatic() {
+	WiFiClient &client = webhandler->sendHeaderToClient();
+	g_switchauto = ! g_switchauto;
+	bool good = saveSwitchData();
+	MSGV("sending configuration switch info after (un)setting auto");
+	configSendSwitchActionSection(client, g_switchauto ? "switch handling is automatic" : "switch handling is manual (for testing purposes only)");
+}
+
+
+void SwitchController::switchTheSwitch() {
+	ESP8266WebServer &httpServer = webhandler->getServer();
+	const char *toast = "bad switch command";
+	if (httpServer.hasArg(String("subaction"))) {			// neither button pushed??
+		if (httpServer.arg(String("subaction")).endsWith("on")) {
+			setSwitchState(true);
+			toast = "switched switch on";
+		} else if (httpServer.arg(String("subaction")).endsWith("off")) {
+			setSwitchState(false);
+			toast = "switched switch off";
+		}
+	}
+	WiFiClient &client = webhandler->sendHeaderToClient();
+	configSendSwitchActionSection(client, toast);
+}
+
+void SwitchController::pollSwitchState() {
+	WiFiClient &client = webhandler->sendHeaderToClient();
+	MSGV("polling switch state");
+	configSendSwitchActionSection(client, "");
+}
+
+
+// ============================== html/htmx segments ==============================
 
 // handles actions in the switch section of the config form:
 //		changes in parameters (on temperature, off temperature, device name)
@@ -103,10 +155,10 @@ void SwitchController::resetSwitchParameters() {
 //		button pushes (save data, test switch)
 static const char *save_button_text = "Save switch configuration changes";
 
-static const char switch_section_format[] PROGMEM = R"=====(
+static const char switch_config_section[] PROGMEM = R"=====(
 <style scoped="">#swtoast.htmx-settling { opacity: 100; } #swtoast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
 <span id="switchdata">
-<form style="display: inline;" hx-get="/setswitchparameters" hx-target="#switchdata" hx-swap="innerHTML settle:1s">
+<form autocomplete="off" style="display: inline;" hx-get="/setswitchparameters" hx-target="#switchdata" hx-swap="innerHTML settle:3s">
 <label for="swname" title="Name given to the switch, as known to the switching device">Name:&nbsp;
 <input type="text" id="swname" name="swname" value="%s" %s length="20"></label>
 &nbsp;&nbsp;&nbsp;&nbsp;
@@ -121,88 +173,87 @@ static const char switch_section_format[] PROGMEM = R"=====(
 &nbsp;&nbsp;&nbsp;&nbsp;
 <label for="swenable" title="Configure an external switch (such as a WEMO, connected, for example, to a heater) to operate according to temperature limits. If switch control is disabled, the logger will not attempt to find a switch.">
 Control is:&nbsp;&nbsp; enabled
-<input type="checkbox" id="swenable" name="swenable" %s hx-get="/toggleswenable" hx-target="#switchdata" hx-swap="innerHTML settle:1s"></label>
+<input type="checkbox" id="swenable" name="swenable" %s hx-get="/toggleswenable" hx-target="#switchdata" hx-swap="innerHTML settle:3s"></label>
 &nbsp;&nbsp;&nbsp;
 <label for="swauto" title="Make the switch respond to the set temperature limits. Switch control can be set to manual for testing. In that case, the switch, when found, can be controlled by a button below.">
 automatic
-<input type="checkbox" id="swauto" name="swauto" %s></label>
+<input type="checkbox" id="swauto" name="swauto" %s hx-get="/toggleswauto" hx-target="#switchaction" hx-swap="innerHTML settle:3s"></label>
 </form>
 <br/>
-%s
+<span id="switchaction">
+)=====";
+
+// form declaration not needed with htmx buttons
+//<form autocomplete="off" style="display: inline;"  title="Toggle switch on/off"></form>
+
+// only the innerHTML so that it can be replaced cleanly
+
+static char switch_action_section[] PROGMEM = R"=====(
+&nbsp;&nbsp;&nbsp;
+<input class="button" id="swswitch" %s 
+	hx-get="/switchtheswitch" hx-target="#switchaction" hx-swap="innerHTML settle:3s" 
+	type="submit"  name="subaction" value="Switch device %s"
+	title="Turn the device on or off for testing purposes" />
 &nbsp;&nbsp;&nbsp;&nbsp;
 )=====";
 
-static char switch_section_part2[] PROGMEM = R"=====(
-&nbsp;&nbsp;&nbsp;
-<input class="button" id="swswitch" type="submit" title="Turn the device on or off for testing purposes" name="subaction" value="Switch device %s" />
-&nbsp;&nbsp;&nbsp;&nbsp;
-</span>
+static char switch_section_toast[] PROGMEM = R"=====(
 <span id="swtoast" hx-swap-oob="true"> %s </span>
 )=====";
 
-//<input type="checkbox" id="swenable" name="swenable" %s onclick="enableDisable(this.checked);"></label>
-//<input type="checkbox" id="swauto" name="swauto" %s onclick="showButton(this.checked);"></label>
-
-#if 0
-static const char switch_section_script[] PROGMEM = R"=====(
-<script>
-function enableDisable(bEnable) {
-	document.getElementById("swname").disabled = !bEnable;
-	document.getElementById("thon").disabled = !bEnable;
-	document.getElementById("thoff").disabled = !bEnable;
-}
-function showButton(bHideit) {
-  var x = document.getElementById("swswitch");
-  x.style.visibility = bHideit ? 'hidden' : 'visible';
-}
-</script>
+static char switch_section_close[] PROGMEM = R"=====(
+</span></span>
 )=====";
 
-static const char switch_section_actions[] PROGMEM = R"=====(
-<script>
-enableDisable(document.getElementById("swenable").checked);
-showButton(document.getElementById("swauto").checked);
-</script>
+static char switch_action_poll[] PROGMEM = R"=====(
+<span hx-trigger="every 5s" hx-get="/pollswitchstate" hx-target="#switchaction" hx-swap="innerHTML settle:3s"></span>
 )=====";
-#endif
 
-void SwitchController::configSendSwitchSection(WiFiClient &client, const char *toast) {
+
+// ============================== html/htmx generators ==============================
+
+void SwitchController::configSendSwitchConfigSection(WiFiClient &client) {
 	MSGV("sending switch configuration section");
-	String swaddr = switchAddress();
-	//client.printf_P(switch_section_script);
 	const char *enablestate = g_switchenabled ? "enabled" : "disabled";
-	client.printf_P(switch_section_format,
+	client.printf_P(switch_config_section,
 			g_switchname, enablestate,
 			save_button_text,
 			g_switchon/10.0, enablestate,
 			g_switchoff/10.0, enablestate,
 			g_switchenabled ? "checked" : "xxx",
-			g_switchauto ? "checked" : "yyy",
-			swaddr != "" ? "Switch is online.&nbsp;" : "Switch not (yet) found");
+			g_switchauto ? "checked" : "yyy");
 	MSGV("config has enable: %d, auto: %d, on: %d, off: %d, name: '%s'",
 			g_switchenabled, g_switchauto, g_switchon, g_switchoff, g_switchname);
+}
 
+void SwitchController::configSendSwitchActionSection(WiFiClient &client, const char *toast) {
+	MSGV("sending switch action section");
 	int r = getCurrentSwitchState();
+	String swaddr = switchAddress();
+	// switch enabled & switch state undefined & switch address not blank & switch has name
+	if (g_switchenabled && swaddr != "" && r != 0 && r != 1 && g_switchname[0] != 0) {
+		MSGV("including poll span");
+		client.printf_P(switch_action_poll);
+	}
+	client.printf("%s", swaddr != "" ? "Switch is online.&nbsp;" : "Switch not (yet) found");
+	client.printf("&nbsp;&nbsp;&nbsp;&nbsp;");
 	if (swaddr != "") {
 		//char *spaces = "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;";
 		client.printf("'<i>%s</i>'&nbsp; is at %s.<br/>", g_switchname, swaddr.c_str());
 		client.printf("Switch state is %s.&nbsp;&nbsp;", (r == 0) ? "off" : (r == 1) ? "on" : "unknown");
 	}
-	client.printf_P(switch_section_part2, r == 0 ? "on" : r == 1 ? "off" : "is undefined", toast);
-
-	//client.printf_P(switch_section_actions);
+	bool hidden = swaddr == "" | ! g_switchenabled | g_switchauto;
+	client.printf_P(switch_action_section,
+			hidden ? "hidden" : "",
+			r == 0 ? "on" : r == 1 ? "off" : "is undefined");
+	if (toast != 0) client.printf_P(switch_section_toast, toast);
 }
 
-void SwitchController::toggleSwitchEnable() {
-	WiFiClient &client = webhandler->sendHeaderToClient();
-	MSGV("sending configuration switch info after setting");
-	g_switchenabled = ! g_switchenabled;
-	bool good = saveSwitchData();
-	configSendSwitchSection(client, g_switchenabled ? "enabled" : "disabled");
-}
-
-void SwitchController::toggleSwitchAutomatic() {
-
+void SwitchController::configSendSwitchSection(WiFiClient &client, const char *toast) {
+	configSendSwitchConfigSection(client);
+	configSendSwitchActionSection(client, 0);
+	client.printf_P(switch_section_close);
+	client.printf_P(switch_section_toast, toast);
 }
 
 
@@ -320,24 +371,25 @@ void SwitchController::checkForMultiscanUdpMessages() {
 }
 
 // currently: ask for responses every 60 secs till found, then check every 10 minutes
+// ask can be forced if state changes (e.g. enabled)
 // called from webhandler loop
 
-void SwitchController::perhapsAskForSwitchAddress() {
+void SwitchController::perhapsAskForSwitchAddress(bool force) {
 	if (! g_switchenabled) return;
 	if (strlen(g_switchname) == 0) return;
 	if (! webhandler->wifiIsConnected()) return;
-	static unsigned long intervalSWAsk = 60000;               		// Request switch info every 60k msecs = 60 seconds
-	static unsigned long intervalSWCheck = 1200000;      			// interval after first finding switch is 1200k=20 minutes
+	static unsigned long intervalSWAsk = 30000;               				// Request switch info every 30k msecs = 30 seconds
+	static unsigned long intervalSWCheck = 1200000;      					// interval after first finding switch is 1200k=20 minutes
 	static unsigned long prevSWQuery = 0;
 	unsigned long currentMillis = millis();
-	if (switchIPAddress != "") {                               		// just check, don't multicast
-		if (currentMillis - prevSWQuery > intervalSWCheck) {    	// If desired interval has passed since last switch request
+	if (switchIPAddress != "") {                               				// just check, don't multicast
+		if (force || currentMillis - prevSWQuery > intervalSWCheck) {    	// If desired interval has passed since last switch request
 			prevSWQuery = currentMillis;
 			MSGV("check switch response");
 			String name = getDeviceFriendlyName(switchIPAddress);
 			if (strcmp(name.c_str(), g_switchname) != 0) {
 				switchIPAddress = "";
-				MSGV("casting for switch again");					// cast next time round
+				MSGV("casting for switch again");							// cast next time round
 			}
 		}
 	} else {
@@ -388,7 +440,7 @@ String SwitchController::switchAddress() {
 int SwitchController::getSwitchState() {
 	if (switchIPAddress == "") return -1;
 	MSGV("Getting state from switch");
-	static String cmd = wemo_get_op_1;
+	String cmd = wemo_get_op_1;
 	cmd.concat("1");              // probably doesn't matter
 	cmd.concat(wemo_get_op_2);
 	String addr = switchIPAddress.substring(0, switchIPAddress.length()-9);  // cut the trailing 'setup.xml'
@@ -404,12 +456,14 @@ int SwitchController::getSwitchState() {
 	http.addHeader("Content-type", "text/xml; charset=\"utf-8\"");
 	http.addHeader("SOAPACTION", "\"urn:Belkin:service:basicevent:1#GetBinaryState\"");
 	int code = http.POST(cmd);
+	MSGV("cmd length is: %d", cmd.length());
 	String payload = http.getString();
 	http.end();
 	if (payload.length() == 0) {
 		MSGW("zero length payload from switch");
 		return -1;   // no reply?
 	}
+	//Serial.printf("cmd: %s", cmd.c_str());
 	char *statetag = "<BinaryState>";
 	char *p = strstr(payload.c_str(), statetag);
 	if (p == NULL) {
@@ -449,6 +503,7 @@ bool SwitchController::setSwitchState(bool onOrOff) {
 	MSGV("received from client: code %d, payload length: %d, addr: %s, cmd length: %d", code, payload.length(), addr.c_str(), cmd.length());
 	http.end();
 	desiredSwitchState = onOrOff;
+	MSGV("setting switch state to -1 to force a getSwitchState");
 	switchState = -1;					// state still formally unknown
 	lastSwitchStateCheckTime = 0;		// force a check next time round
 	return true;
@@ -458,6 +513,7 @@ bool SwitchController::setSwitchState(bool onOrOff) {
 
 int SwitchController::checkSwitchState() {
 	if (switchAddress() == "") return -1;
+	MSGV("Checking switch state - state was %d", switchState);
 	if (switchState == -1) {
 		switchState = getSwitchState();
 	}
@@ -483,6 +539,16 @@ void SwitchController::maybeActuateSwitch() {
 	//if (strcmp(location, "kitchen") != 0) return;           // make sure we are the right temperature monitor - no longer hardwired
 	if (switchIPAddress == "") return;                        // can't switch it if we haven't got a switch
 
+	// update switch state if necessary whether auto or manual
+	// should perhaps be separate or part of perhapsAskForSwitchAddress()
+	unsigned long currentTime = millis();
+	if (! switchState != -1 && currentTime - lastSwitchStateCheckTime > switchStateCheckInterval) {
+		checkSwitchState();										// read back to make sure switch was set successfully
+		lastSwitchStateCheckTime = currentTime;
+	}
+
+	if (! g_switchauto || ! g_switchenabled) return;
+
 	float lastTemperatureReading = the_temperature_logger.getLastTemperature();
 	if (lastTemperatureReading >= 9999.0) return;
 
@@ -496,17 +562,11 @@ void SwitchController::maybeActuateSwitch() {
 		setSwitchState(true);
 	}
 
-	unsigned long currentTime = millis();
-	if (! switchState != -1 && currentTime - lastSwitchStateCheckTime > switchStateCheckInterval) {
-		checkSwitchState();										// read back to make sure switch was set successfully
-		lastSwitchStateCheckTime = currentTime;
-	}
-
 }
 
 void SwitchController::loopSwitch() {
 	if (g_switchenabled) {
-	    perhapsAskForSwitchAddress();
+	    perhapsAskForSwitchAddress(false);
 	    checkForMultiscanUdpMessages();					// moved from templogger loop
 	    maybeActuateSwitch();
 	  }
