@@ -134,7 +134,6 @@ void WebSocketBase::respondToButton(uint8_t clientnum, char *b_name, char *b_val
 	wsSend(clientnum, jsonout.c_str(), jsonout.length());
 	g_vbl = g_val;
 	common_globals.saveDataToFile();
-
 }
 
 

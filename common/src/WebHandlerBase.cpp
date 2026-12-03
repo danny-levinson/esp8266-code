@@ -307,7 +307,7 @@ void WebHandlerBase::renderCommonDebugInfo() {
 			wifi_instance->getLastStaSuccess()/1000.0, wifi_instance->getLastStaFailure()/1000.0);
 	client.printf("<tr><td>Total station uptime: %0.3f</td><td>Total access point uptime: %0.3f</td></tr>\r\n",
 			wifi_instance->getTotalStaUptime()/1000.0, wifi_instance->getTotalApUptime()/1000.0);
-	client.printf("</tr></table>");
+	client.printf("</table>");
 }
 
 void WebHandlerBase::handleDebugPage() {
@@ -340,7 +340,9 @@ bool WebHandlerBase::setTimeModifiersFromServer() {
 	cg_dst = httpServer.hasArg("dst") ? 1 : 0;
 	if (! httpServer.hasArg("offset")) good = false;
 	else cg_offset = atoi(httpServer.arg("offset").c_str());
-	if (good) good = common_globals.save();
+	if (good) {
+		good = common_globals.saveDataToFile();
+	}
 	return good;
 }
 
