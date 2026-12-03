@@ -53,7 +53,7 @@ bool CommonGlobals::dataWasInitialised() {
 bool CommonGlobals::restoreDataFromFile() {
     File f = FileSys.open(curdatafilename, "r");
     if (! f) {
-    	SPRTLN(1, "can't open data file for reading"); // @suppress("Method cannot be resolved")
+    	SPRNTF(1, "can't open data file '%s' for reading\n", curdatafilename); // @suppress("Method cannot be resolved")
     	data_was_initialised = false;
     	return false;
     }
@@ -82,7 +82,7 @@ bool CommonGlobals::restoreDataFromFile() {
    	return true;
 }
 
-void CommonGlobals::saveDataToFile() {
+bool CommonGlobals::saveDataToFile() {
     File f = FileSys.open(newdatafilename, "w");
 	for (int i=0; g_data_with_names[i].gvar != NULL; i++) {
 		f.write((char*)g_data_with_names[i].uiname);
@@ -96,8 +96,9 @@ void CommonGlobals::saveDataToFile() {
 	data_was_initialised = true;
     SPRNTF(1, "saved data to file, offset %d, tzone: %d, dst: %d\n", cg_offset, cg_tzone, cg_dst);
 	SPRTLN(1, "data saved to file");
-	common_globals.save();				// save time mods, etc, to the common repository
+	bool r = common_globals.save();				// save time mods, etc, to the common repository
 	restoreDataFromFile();
+	return r;
 }
 
 

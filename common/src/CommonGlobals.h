@@ -32,7 +32,7 @@ public:
 // utilities
 	bool dataWasInitialised();
 	bool restoreDataFromFile();
-	void saveDataToFile();
+	bool saveDataToFile();
 	void deleteDataFromFile();
 	void showGVars();
 	void setVarByName(char *varname, int varval, int radio);
