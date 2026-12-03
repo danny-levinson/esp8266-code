@@ -74,5 +74,4 @@ void loop() {
 	standardhelpers.loopBegin();
 	the_temperature_logger.loopTemperatureLogger();
 	standardhelpers.loopEnd();
-	the_switch_controller->loopSwitch();
 }

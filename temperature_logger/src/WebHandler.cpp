@@ -51,6 +51,7 @@ void WebHandler::registerAppRoutes(bool asStation) {
 
 void WebHandler::appLoopWebhandling() {
 	sendNextFileChunk();				// does nothing unless file is being sent
+	the_switch_controller->loopSwitch();
 }
 
 const char *WebHandler::getAppVersion() {
@@ -150,7 +151,7 @@ void send_std_header(WiFiClient &client, const char *title) {
 	client.printf_P(std_page_header, title, title);
 }
 
-// -----------------------------------------------------------------------------------------
+// =========================================================================================
 // temperature page handler
 
 static char temperature_page_header[] PROGMEM = R"=====(
@@ -258,7 +259,7 @@ void WebHandler::temperaturesSendPage() {
 
 // End temperature page handler ^^^
 
-// -----------------------------------------------------------------------------------------
+// =========================================================================================
 // config & messages page
 
 
@@ -283,7 +284,7 @@ static char config_section_trailer[] PROGMEM = R"=====(
 
 static char timeInfoSection[] PROGMEM = R"=====(
 <style scoped="">#toast.htmx-settling { opacity: 100; } #toast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
-<form style="display: inline;" hx-get="/settimeparameters" hx-target="this" hx-swap="outerHTML settle:1s">
+<form autocomplete="off" style="display: inline;" hx-get="/settimeparameters" hx-target="this" hx-swap="outerHTML settle:3s">
 Universal:&nbsp;%s &nbsp;&nbsp;&nbsp;&nbsp; Local:&nbsp;%s
 <br/>
 <label for="tzone" title="Specify the timezone in hours ahead of GMT">Time zone:
@@ -304,7 +305,7 @@ Universal:&nbsp;%s &nbsp;&nbsp;&nbsp;&nbsp; Local:&nbsp;%s
 
 #if 0
 static char fadingTestCode[] PROGMEM = R"=====(
-<form id="ft-test" hx-get="/testbutton" hx-swap="innerHTML settle:2s" hx-target="#toast2">
+<form autocomplete="off" id="ft-test" hx-get="/testbutton" hx-swap="innerHTML settle:3s" hx-target="#toast2">
 <input type="submit" value="see fading text" class="btn primary">
     <output id="toast2"></output>
 </form>
@@ -329,7 +330,7 @@ static char temperatureOffsetChangeForm[] PROGMEM = R"=====(
 <span id="tmpdata" hx-target="this" hx-swap="outerHTML">
 Raw:&nbsp;%s&deg;C &nbsp;&nbsp;&nbsp;&nbsp; Offset temp:&nbsp;%s&deg;C
 <br/>
-<form hx-get="/settemperatureoffset" hx-target="#tmpdata" hx-swap="outerHTML">
+<form autocomplete="off" hx-get="/settemperatureoffset" hx-target="#tmpdata" hx-swap="outerHTML">
 <label for="calibbtn" title="Choose a temperature offset of +/- 10.0 degrees if the temperature reading needs to be calibrated to a standard">
 Temperature offset: &nbsp;&nbsp;
 <input type="number"  value="%0.1f" id="calib" name="calib" min="-10" max="10" step="0.1" size="6">
@@ -368,6 +369,8 @@ void WebHandler::configSendPage() {
 	//CPNF("lines written: "); CP(lw);
 }
 
+// =============================== Time Section ===============================
+
 void WebHandler::sendTimeInfo(WiFiClient &client, char infodata[], const char *toast) {
 	//MSGV("unix time: %llu", NTPtimeManager.getUnixTime());
 	//MSGV("locl time: %llu", NTPtimeManager.getAdjustedTime(g_tzone, g_dst, g_offset));
@@ -405,45 +408,7 @@ void WebHandler::getTestButton() {
 	client.printf("\nfading test text\n");
 }
 
-#if 0
-void WebHandler::configSaveData() {
-	return;
-	MSGV("saving configuration data");
-	WiFiClient &client = sendHeaderToClient(false);
-	String action;
-	for (uint8_t i=0; i<httpServer.args(); i++) {
-		if (httpServer.argName(i).equals("subaction")) action = httpServer.arg(i);
-	}
-	MSGV("config_save_data, action: %s", action.c_str());
-
-	bool good = true;
-	if (action.equals("Set local time modifiers")) {
-		good = setTimeModifiersFromServer();
-		if (good) {
-			CPNF("local time modifiers set successfully");
-		} else {
-			CPNF("failed setting local time modifiers");
-		}
-//	} else if (action.equals("Set offset")) {
-//		if (! httpServer.hasArg("calib")) good = false;
-//		String calib = httpServer.arg(String("calib"));
-//		g_calib = (int)10*atof(calib.c_str());
-//		if (good) {
-//			saveAppData();
-//			CPNF("temperature calibration offset set successfully");
-//		} else {
-//			CPNF("failed setting temperature calibration offset");
-//		}
-	} else {
-		MSGW("unrecognised action '%s' in config_save_data", action.c_str());
-		CPN("");
-	}
-
-	common_globals.save();
-	//config_data_save_to_filesystem();
-	//send_reload_reply("/config.html");
-}
-#endif
+// =============================== Temperature Section ===============================
 
 void WebHandler::sendTemperatureInfo(WiFiClient &client, char infodata[]) {
 	char tmpbufraw[10], tmpbufcal[10];
@@ -478,6 +443,7 @@ void WebHandler::setTemperatureOffset() {
 	sendTemperatureInfo(client, temperatureInfoSection);
 }
 
+// =============================== Messages Section ===============================
 
 void WebHandler::sendMessagesInfo(WiFiClient &client) {
 	// line 1
@@ -544,7 +510,7 @@ static char scrollLogToBottom[] PROGMEM = R"=====(
 )=====";
 
 #define MAXLOGLINELEN 160
-#define MAXLOGLINESSHOWN 40
+#define MAXLOGLINESSHOWN 80
 
 int WebHandler::sendMessagesData(WiFiClient &client) {
 	CPNF("<textarea readonly id=\"logmsgs\" autocomplete=\"off\" name=\"textbox\" cols=\"120\" rows=\"11.5\">");		// yields 12 lines in box
@@ -590,6 +556,9 @@ void WebHandler::updateMessages() {
 	int r = sendMessagesData(client);
 	MSGV("sent %d log lines", r);
 }
+
+// =========================================================================================
+// other functions
 
 void WebHandler::syncBuffer() {
 	the_temperature_logger.getStore().flush();
