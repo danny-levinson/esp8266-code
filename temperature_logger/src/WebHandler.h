@@ -67,10 +67,8 @@ private:
 
 	void temperaturesSendPage();
 	void configSendPage();
-	//void configSaveData();
 
-	void sendTemperatureInfo(WiFiClient &client, char infodata[]);
-	void changeTemperatureOffset();
+	void sendTemperatureInfo(WiFiClient &client, char infodata[], const char *toast);
 	void setTemperatureOffset();
 	void resetTemperatureOffset();
 

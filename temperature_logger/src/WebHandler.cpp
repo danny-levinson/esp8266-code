@@ -19,6 +19,8 @@
 #include "temperature_filing.h"
 #include "switch_controller.h"
 
+#define INCLUDEFADINGTEST 0
+
 static const char *appVersion = "1.0";	// represents app (non-common) part of version for entire app
 
 static float g_calib = 0.0;
@@ -28,8 +30,6 @@ void WebHandler::registerAppRoutes(bool asStation) {
 	httpServer.on("/temperatures.html", HTTP_GET, [this]() { this->temperaturesSendPage(); });
 	httpServer.on("/config.html", HTTP_GET, [this]() { this->configSendPage(); });
 	httpServer.on("/config", HTTP_GET, [this]() { this->configSendPage(); });
-	//httpServer.on("/configset", HTTP_GET, [this]() { this->configSaveData(); });
-	httpServer.on("/changetemperatureoffset", HTTP_GET, [this]() { this->changeTemperatureOffset(); });
 	httpServer.on("/settemperatureoffset", HTTP_GET, [this]() { this->setTemperatureOffset(); });
 	httpServer.on("/resettemperatureoffset", HTTP_GET, [this]() { this->resetTemperatureOffset(); });
 	httpServer.on("/settimeparameters", HTTP_GET, [this]() { this->setTimeParameters(); });
@@ -281,14 +281,13 @@ static char config_section_trailer[] PROGMEM = R"=====(
 )=====";
 
 
-
 static char timeInfoSection[] PROGMEM = R"=====(
-<style scoped="">#toast.htmx-settling { opacity: 100; } #toast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
-<form autocomplete="off" style="display: inline;" hx-get="/settimeparameters" hx-target="this" hx-swap="outerHTML settle:3s">
+<style scoped="">#timeToast.htmx-settling { opacity: 100; } #timeToast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
+<form autocomplete="off" style="display:inline;" hx-get="/settimeparameters" hx-target="this" hx-swap="outerHTML settle:3s">
 Universal:&nbsp;%s &nbsp;&nbsp;&nbsp;&nbsp; Local:&nbsp;%s
 <br/>
-<label for="tzone" title="Specify the timezone in hours ahead of GMT">Time zone:
-<input type="number" value="%d" id="tzone" name="tzone" min="-12" max="12" size="4"></label>
+<label for="tzone" title="Specify the timezone in hours ahead of GMT">
+Time zone: <input type="number" value="%d" id="tzone" name="tzone" min="-12" max="12" size="4"></label>
 &nbsp;&nbsp;&nbsp;&nbsp;
 <label for="dst" title="Enable DST if you want to adjust by an hour between the second Sunday in March and the first in November">DST:
 <input type="checkbox" %s id="dst" name="dst"></label>
@@ -300,10 +299,25 @@ Universal:&nbsp;%s &nbsp;&nbsp;&nbsp;&nbsp; Local:&nbsp;%s
 <button class="btn" hx-get="/resettimeparameters" title="Revert the time parameters">Cancel</button>
 &nbsp;
 </form>
+<span id="timeToast" hx-swap-oob="true"> %s </span>
+)=====";
+
+static char temperatureInfoSection[] PROGMEM = R"=====(
+<style scoped="">#toast.htmx-settling { opacity: 100; } #toast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
+<form autocomplete="off" style="display:inline;" hx-get="/settemperatureoffset" hx-target="this" hx-swap="outerHTML settle:3s">
+Raw:&nbsp;%s&deg;C &nbsp;&nbsp;&nbsp;&nbsp; Offset temp:&nbsp;%s&deg;C
+<br/>
+<label for="calibbtn" title="Choose a temperature offset of +/- 10.0 degrees if the temperature reading needs to be calibrated to a standard">
+Temperature offset: <input type="number"  value="%0.1f" id="calib" name="calib" min="-10" max="10" step="0.1" size="6"></label>
+&nbsp;&nbsp;&nbsp;&nbsp;
+<button class="btn" type="submit" title="Set the specified temperature offset">Save temperature offset</button>
+<button class="btn" hx-get="/resettemperatureoffset" title="Revert the temperature offset">Cancel</button>
+&nbsp;
+</form>
 <span id="toast" hx-swap-oob="true"> %s </span>
 )=====";
 
-#if 0
+#if INCLUDEFADINGTEST
 static char fadingTestCode[] PROGMEM = R"=====(
 <form autocomplete="off" id="ft-test" hx-get="/testbutton" hx-swap="innerHTML settle:3s" hx-target="#toast2">
 <input type="submit" value="see fading text" class="btn primary">
@@ -315,32 +329,6 @@ static char fadingTestCode[] PROGMEM = R"=====(
 )=====";
 #endif
 
-static char temperatureInfoSection[] PROGMEM = R"=====(
-<span hx-target="this" hx-swap="outerHTML">
-Raw:&nbsp;%s&deg;C &nbsp;&nbsp;&nbsp;&nbsp; Offset temp:&nbsp;%s&deg;C
-<br/>
-<label for="calibbtn" title="Choose a temperature offset of +/- 10.0 degrees if the temperature reading needs to be calibrated to a standard">
-Temperature offset: %0.1f &nbsp;&nbsp;
-</label>
-<button hx-get="/changetemperatureoffset" class="btn" title="Click to change the temperature offset">Click To Change</button>
-</span>
-)=====";
-
-static char temperatureOffsetChangeForm[] PROGMEM = R"=====(
-<span id="tmpdata" hx-target="this" hx-swap="outerHTML">
-Raw:&nbsp;%s&deg;C &nbsp;&nbsp;&nbsp;&nbsp; Offset temp:&nbsp;%s&deg;C
-<br/>
-<form autocomplete="off" hx-get="/settemperatureoffset" hx-target="#tmpdata" hx-swap="outerHTML">
-<label for="calibbtn" title="Choose a temperature offset of +/- 10.0 degrees if the temperature reading needs to be calibrated to a standard">
-Temperature offset: &nbsp;&nbsp;
-<input type="number"  value="%0.1f" id="calib" name="calib" min="-10" max="10" step="0.1" size="6">
-</label>
-&nbsp;&nbsp;
-<button class="btn" type="submit" title="Set the specified temperature offset">Submit</button>
-<button class="btn" hx-get="/resettemperatureoffset" title="Revert the temperature offset">Cancel</button>
-</form>
-)=====";
-
 void WebHandler::configSendPage() {
 	WiFiClient &client = sendHeaderToClient();
 	MSGV("sending configuration page");
@@ -351,10 +339,11 @@ void WebHandler::configSendPage() {
 	client.printf_P(config_section_header, "Times");
 	sendTimeInfo(client, timeInfoSection, "init");
 	client.printf_P(config_section_trailer);
-	//client.printf_P(fadingTestCode);
-
+#if INCLUDEFADINGTEST
+	client.printf_P(fadingTestCode);
+#endif
 	client.printf_P(config_section_header, "Temperature");
-	sendTemperatureInfo(client, temperatureInfoSection);
+	sendTemperatureInfo(client, temperatureInfoSection, "init");
 	client.printf_P(config_section_trailer);
 
 	client.printf_P(config_section_header, "Switch control");
@@ -403,44 +392,41 @@ void WebHandler::resetTimeParameters() {
 	sendTimeInfo(client, timeInfoSection, "parameters reset");
 }
 
+// if the button in the fading test section is pushed, we just send a text toast
 void WebHandler::getTestButton() {
 	WiFiClient &client = sendHeaderToClient();
-	client.printf("\nfading test text\n");
+	client.printf("fading test text");
 }
 
 // =============================== Temperature Section ===============================
 
-void WebHandler::sendTemperatureInfo(WiFiClient &client, char infodata[]) {
+void WebHandler::sendTemperatureInfo(WiFiClient &client, char infodata[], const char *toast) {
 	char tmpbufraw[10], tmpbufcal[10];
 	strcpy(tmpbufraw, the_temperature_logger.getLastTemperatureAsString());
 	strcpy(tmpbufcal, the_temperature_logger.getLastTemperatureAsString(g_calib/10.0));
-	client.printf_P(infodata, tmpbufraw, tmpbufcal, g_calib/10.0);
-}
-
-void WebHandler::changeTemperatureOffset() {
-	WiFiClient &client = sendHeaderToClient();
-	MSGV("sending configuration offset change section");
-	sendTemperatureInfo(client, temperatureOffsetChangeForm);
+	client.printf_P(infodata, tmpbufraw, tmpbufcal, g_calib/10.0, toast);
 }
 
 void WebHandler::resetTemperatureOffset() {
 	WiFiClient &client = sendHeaderToClient();
 	MSGV("sending configuration offset reset section");
-	sendTemperatureInfo(client, temperatureInfoSection);
+	sendTemperatureInfo(client, temperatureInfoSection, "offset reset");
 }
 
 void WebHandler::setTemperatureOffset() {
 	WiFiClient &client = sendHeaderToClient();
 	MSGV("sending configuration offset set section");
+	bool good = true;
 	if (httpServer.hasArg("calib")) {
 		String calib = httpServer.arg(String("calib"));
 		g_calib = (int)10*atof(calib.c_str());
-		saveAppData();
+		good = saveAppData();
 		MSGV("temperature calibration offset set successfully to %0.1f", g_calib/10.0);
 	} else {
+		good = false;
 		MSGV("failed setting temperature calibration offset");
 	}
-	sendTemperatureInfo(client, temperatureInfoSection);
+	sendTemperatureInfo(client, temperatureInfoSection, good ? "setting offset successful" : "setting offset failed");
 }
 
 // =============================== Messages Section ===============================

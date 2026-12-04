@@ -206,7 +206,7 @@ static char switch_section_close[] PROGMEM = R"=====(
 )=====";
 
 static char switch_action_poll[] PROGMEM = R"=====(
-<span hx-trigger="every 5s" hx-get="/pollswitchstate" hx-target="#switchaction" hx-swap="innerHTML settle:3s"></span>
+<span hx-trigger="every 10s" hx-get="/pollswitchstate" hx-target="#switchaction" hx-swap="innerHTML settle:3s"></span>
 )=====";
 
 
