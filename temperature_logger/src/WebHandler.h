@@ -68,21 +68,24 @@ private:
 	void temperaturesSendPage();
 	void configSendPage();
 
-	void sendTemperatureInfo(WiFiClient &client, char infodata[], const char *toast);
+	void sendTimeInfo(WiFiClient &client, const char *toast);
+	void setTimeParameters();
+	void resetTimeParameters();
+	void simpleTimeToast();
+
+	void sendTemperatureInfo(WiFiClient &client, const char *toast);
 	void setTemperatureOffset();
 	void resetTemperatureOffset();
 
-	void sendTimeInfo(WiFiClient &client, char infodata[], const char *toast);
-	void setTimeParameters();
-	void resetTimeParameters();
-
 	void sendMessagesInfo(WiFiClient &client);
+	void sendMessageUpdatePollSection(WiFiClient &client);
 	int  sendMessagesData(WiFiClient &client);
+	void toggleMessagesAutoUpdate();
 	void updateMessages();
 
 	void getTestButton();
 
-	void syncBuffer();
+	void flushRecords();
 	void listFilesToClient();
 	void getRawFile();
 	void getRawFileChecksum();

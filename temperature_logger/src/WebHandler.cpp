@@ -30,13 +30,16 @@ void WebHandler::registerAppRoutes(bool asStation) {
 	httpServer.on("/temperatures.html", HTTP_GET, [this]() { this->temperaturesSendPage(); });
 	httpServer.on("/config.html", HTTP_GET, [this]() { this->configSendPage(); });
 	httpServer.on("/config", HTTP_GET, [this]() { this->configSendPage(); });
-	httpServer.on("/settemperatureoffset", HTTP_GET, [this]() { this->setTemperatureOffset(); });
 	httpServer.on("/resettemperatureoffset", HTTP_GET, [this]() { this->resetTemperatureOffset(); });
 	httpServer.on("/settimeparameters", HTTP_GET, [this]() { this->setTimeParameters(); });
 	httpServer.on("/resettimeparameters", HTTP_GET, [this]() { this->resetTimeParameters(); });
+	httpServer.on("/settemperatureoffset", HTTP_GET, [this]() { this->setTemperatureOffset(); });
+	httpServer.on("/toast", HTTP_GET, [this]() { this->simpleTimeToast(); });
+
+	httpServer.on("/flushrecords", HTTP_GET, [this]() { this->flushRecords(); });
+	httpServer.on("/togglemsgsauto", HTTP_GET, [this]() { this->toggleMessagesAutoUpdate(); });
 	httpServer.on("/updatemessages", HTTP_GET, [this]() { this->updateMessages(); });
 
-	httpServer.on("/sync", HTTP_GET, [this]() { this->syncBuffer(); });
 	httpServer.on("/listspiffstoclient", HTTP_GET, [this]() { this->listFilesToClient(); });	// obsolescent url
 	httpServer.on("/listfilestoclient", HTTP_GET, [this]() { this->listFilesToClient(); });
 	httpServer.on("/getrawfile", HTTP_GET, [this]() { this->getRawFile(); });
@@ -127,12 +130,6 @@ void WebHandler::renderAppDebugInfo() {
 
 
 // ----------------------------------- HTTP support code -----------------------------------
-
-// shorthand
-#define CP(s) client.print(s)
-#define CPN(s) client.println(s)
-#define CPF(s) client.print(F(s))
-#define CPNF(s) client.println(F(s))
 
 
 static char *std_page_header PROGMEM = R"=====(
@@ -281,42 +278,6 @@ static char config_section_trailer[] PROGMEM = R"=====(
 )=====";
 
 
-static char timeInfoSection[] PROGMEM = R"=====(
-<style scoped="">#timeToast.htmx-settling { opacity: 100; } #timeToast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
-<form autocomplete="off" style="display:inline;" hx-get="/settimeparameters" hx-target="this" hx-swap="outerHTML settle:3s">
-Universal:&nbsp;%s &nbsp;&nbsp;&nbsp;&nbsp; Local:&nbsp;%s
-<br/>
-<label for="tzone" title="Specify the timezone in hours ahead of GMT">
-Time zone: <input type="number" value="%d" id="tzone" name="tzone" min="-12" max="12" size="4"></label>
-&nbsp;&nbsp;&nbsp;&nbsp;
-<label for="dst" title="Enable DST if you want to adjust by an hour between the second Sunday in March and the first in November">DST:
-<input type="checkbox" %s id="dst" name="dst"></label>
-&nbsp;&nbsp;&nbsp;&nbsp;
-<label for="offset" title="Choose an offset of up to 10 minutes if your preferred personal time is not exactly standard">Time offset:
-<input type="number"  value="%d" id="offset" name="offset" min="-10" max="10" size="4"></label>
-&nbsp;&nbsp;&nbsp;&nbsp;
-<button class="btn" type="submit" title="Set the specified time parameters">Save local time changes</button>
-<button class="btn" hx-get="/resettimeparameters" title="Revert the time parameters">Cancel</button>
-&nbsp;
-</form>
-<span id="timeToast" hx-swap-oob="true"> %s </span>
-)=====";
-
-static char temperatureInfoSection[] PROGMEM = R"=====(
-<style scoped="">#toast.htmx-settling { opacity: 100; } #toast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
-<form autocomplete="off" style="display:inline;" hx-get="/settemperatureoffset" hx-target="this" hx-swap="outerHTML settle:3s">
-Raw:&nbsp;%s&deg;C &nbsp;&nbsp;&nbsp;&nbsp; Offset temp:&nbsp;%s&deg;C
-<br/>
-<label for="calibbtn" title="Choose a temperature offset of +/- 10.0 degrees if the temperature reading needs to be calibrated to a standard">
-Temperature offset: <input type="number"  value="%0.1f" id="calib" name="calib" min="-10" max="10" step="0.1" size="6"></label>
-&nbsp;&nbsp;&nbsp;&nbsp;
-<button class="btn" type="submit" title="Set the specified temperature offset">Save temperature offset</button>
-<button class="btn" hx-get="/resettemperatureoffset" title="Revert the temperature offset">Cancel</button>
-&nbsp;
-</form>
-<span id="toast" hx-swap-oob="true"> %s </span>
-)=====";
-
 #if INCLUDEFADINGTEST
 static char fadingTestCode[] PROGMEM = R"=====(
 <form autocomplete="off" id="ft-test" hx-get="/testbutton" hx-swap="innerHTML settle:3s" hx-target="#toast2">
@@ -337,13 +298,13 @@ void WebHandler::configSendPage() {
 	client.printf_P(config_page_header);
 
 	client.printf_P(config_section_header, "Times");
-	sendTimeInfo(client, timeInfoSection, "init");
+	sendTimeInfo(client, "init");
 	client.printf_P(config_section_trailer);
 #if INCLUDEFADINGTEST
 	client.printf_P(fadingTestCode);
 #endif
 	client.printf_P(config_section_header, "Temperature");
-	sendTemperatureInfo(client, temperatureInfoSection, "init");
+	sendTemperatureInfo(client, "init");
 	client.printf_P(config_section_trailer);
 
 	client.printf_P(config_section_header, "Switch control");
@@ -353,21 +314,42 @@ void WebHandler::configSendPage() {
 	client.printf_P(config_section_header, "Messages");
 	sendMessagesInfo(client);
 	int lw = sendMessagesData(client);
-	CPNF("</body>");
-	CPNF("</html>");
-	//CPNF("lines written: "); CP(lw);
+	client.println("</body>\n</html>");
+	//MSGV("lines written: %d\n", lw);
 }
 
 // =============================== Time Section ===============================
 
-void WebHandler::sendTimeInfo(WiFiClient &client, char infodata[], const char *toast) {
+static char timeInfoSection[] PROGMEM = R"=====(
+<style scoped="">#timeToast.htmx-settling { opacity: 100; } #timeToast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
+<form autocomplete="off" style="display:inline;" hx-get="/settimeparameters" hx-target="this" hx-swap="outerHTML settle:3s">
+<span hx-get="/toast" hx-trigger="load" hx-target="#timeToast" hx-swap="innerHTML settle:3s"></span>
+Universal:&nbsp;%s &nbsp;&nbsp;&nbsp;&nbsp; Local:&nbsp;%s
+<br/>
+<label for="tzone" title="Specify the timezone in hours ahead of GMT">
+Time zone: <input type="number" value="%d" id="tzone" name="tzone" min="-12" max="12" size="4"></label>
+&nbsp;&nbsp;&nbsp;&nbsp;
+<label for="dst" title="Enable DST if you want to adjust by an hour between the second Sunday in March and the first in November">DST:
+<input type="checkbox" %s id="dst" name="dst"></label>
+&nbsp;&nbsp;&nbsp;&nbsp;
+<label for="offset" title="Choose an offset of up to 10 minutes if your preferred personal time is not exactly standard">Time offset:
+<input type="number"  value="%d" id="offset" name="offset" min="-10" max="10" size="4"></label>
+&nbsp;&nbsp;&nbsp;&nbsp;
+<button class="btn" type="submit" title="Set the specified time parameters">Save local time changes</button>
+<button class="btn" hx-get="/resettimeparameters" title="Revert the time parameters">Cancel</button>
+&nbsp;
+</form>
+<span id="timeToast" hx-swap-oob="true"> %s </span>
+)=====";
+
+void WebHandler::sendTimeInfo(WiFiClient &client, const char *toast) {
 	//MSGV("unix time: %llu", NTPtimeManager.getUnixTime());
 	//MSGV("locl time: %llu", NTPtimeManager.getAdjustedTime(g_tzone, g_dst, g_offset));
 	char tmsgbufgmt[40], tmsgbuflcl[40];
 	NTPtimeManager.getTimeString(40, tmsgbufgmt, NTPtimeManager.getEpoch());
 	NTPtimeManager.getTimeString(40, tmsgbuflcl, NTPtimeManager.getAdjustedTime(cg_tzone, cg_dst, cg_offset));
 	//MSGV("calib offset: %d", g_calib);
-	client.printf_P(infodata,
+	client.printf_P(timeInfoSection,
 			tmsgbufgmt, tmsgbuflcl,
 			cg_tzone, cg_dst ? "checked" : "", cg_offset,
 			toast);
@@ -383,13 +365,19 @@ void WebHandler::setTimeParameters() {
 		MSGE("*set* failed setting local time modifiers");
 	}
 	// common_globals.save();					// saved by setTimeModifiersFromServer()
-	sendTimeInfo(client, timeInfoSection, good ? "setting parameters successful" : "setting parameters failed");
+	sendTimeInfo(client, good ? "setting parameters successful" : "setting parameters failed");
 }
 
 void WebHandler::resetTimeParameters() {
 	WiFiClient &client = sendHeaderToClient();
 	MSGV("*reset* cancelled changing & reverted configuration time info data");
-	sendTimeInfo(client, timeInfoSection, "parameters reset");
+	sendTimeInfo(client, "parameters reset");
+}
+
+void WebHandler::simpleTimeToast() {
+	WiFiClient &client = sendHeaderToClient();
+	MSGV("config page loaded");
+	client.printf("loaded");
 }
 
 // if the button in the fading test section is pushed, we just send a text toast
@@ -400,17 +388,32 @@ void WebHandler::getTestButton() {
 
 // =============================== Temperature Section ===============================
 
-void WebHandler::sendTemperatureInfo(WiFiClient &client, char infodata[], const char *toast) {
+static char temperatureInfoSection[] PROGMEM = R"=====(
+<style scoped="">#tempToast.htmx-settling { opacity: 100; } #tempToast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
+<form autocomplete="off" style="display:inline;" hx-get="/settemperatureoffset" hx-target="this" hx-swap="outerHTML settle:3s">
+Raw:&nbsp;%s&deg;C &nbsp;&nbsp;&nbsp;&nbsp; Offset temp:&nbsp;%s&deg;C
+<br/>
+<label for="calibbtn" title="Choose a temperature offset of +/- 10.0 degrees if the temperature reading needs to be calibrated to a standard">
+Temperature offset: <input type="number"  value="%0.1f" id="calib" name="calib" min="-10" max="10" step="0.1" size="6"></label>
+&nbsp;&nbsp;&nbsp;&nbsp;
+<button class="btn" type="submit" title="Set the specified temperature offset">Save temperature offset</button>
+<button class="btn" hx-get="/resettemperatureoffset" title="Revert the temperature offset">Cancel</button>
+&nbsp;
+</form>
+<span id="tempToast" hx-swap-oob="true"> %s </span>
+)=====";
+
+void WebHandler::sendTemperatureInfo(WiFiClient &client, const char *toast) {
 	char tmpbufraw[10], tmpbufcal[10];
 	strcpy(tmpbufraw, the_temperature_logger.getLastTemperatureAsString());
 	strcpy(tmpbufcal, the_temperature_logger.getLastTemperatureAsString(g_calib/10.0));
-	client.printf_P(infodata, tmpbufraw, tmpbufcal, g_calib/10.0, toast);
+	client.printf_P(temperatureInfoSection, tmpbufraw, tmpbufcal, g_calib/10.0, toast);
 }
 
 void WebHandler::resetTemperatureOffset() {
 	WiFiClient &client = sendHeaderToClient();
 	MSGV("sending configuration offset reset section");
-	sendTemperatureInfo(client, temperatureInfoSection, "offset reset");
+	sendTemperatureInfo(client, "offset reset");
 }
 
 void WebHandler::setTemperatureOffset() {
@@ -426,50 +429,82 @@ void WebHandler::setTemperatureOffset() {
 		good = false;
 		MSGV("failed setting temperature calibration offset");
 	}
-	sendTemperatureInfo(client, temperatureInfoSection, good ? "setting offset successful" : "setting offset failed");
+	sendTemperatureInfo(client, good ? "setting offset successful" : "setting offset failed");
 }
 
 // =============================== Messages Section ===============================
 
+static char messagesInfoSection[] PROGMEM = R"=====(
+,&nbsp;&nbsp; FreeHeap: %d/%d
+<br/>
+Connected as: &nbsp;&nbsp; %s &nbsp;&nbsp; to: &nbsp;&nbsp; %s
+&nbsp;&nbsp;at: &nbsp;&nbsp; %s ,&nbsp;&nbsp;&nbsp;&nbsp;   signal strength: %d
+<br/>
+Pending records in memory: <span id="pendingrecs"> %d </span>
+&nbsp;&nbsp;
+<button hx-get="/flushrecords" hx-target="#pendingrecs" hx-swap="innerHTML">Flush</button>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+<label for="msgsauto" title="">
+Auto update:
+<input autocomplete="off" type="checkbox" id="msgsauto" name="msgsauto" %s hx-get="/togglemsgsauto" hx-target="#updatepollsection" hx-swap="innerHTML"></label>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+<button hx-get="/updatemessages" hx-target="#logmsgs" hx-swap="outerHTML">Update messages now</button>
+&nbsp;
+<style scoped="">#msgsToast.htmx-settling { opacity: 100; } #msgsToast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
+<span id="msgsToast" hx-swap-oob="true"> %s </span>
+<div style="line-height: 0.70;"><br/></div>
+</small>
+)=====";
+
+static char autoUpdatePollSection[] PROGMEM = R"=====(
+<span id="updatepollsection">
+)=====";
+
+static char autoUpdatePoll[] PROGMEM = R"=====(
+<span hx-trigger="every 60s" hx-get="/updatemessages" hx-target="#logmsgs" hx-swap="outerHTML"></span>
+)=====";
+
+static bool autoUpdateChecked = false;		// ideally should be preserved across invocations
+
 void WebHandler::sendMessagesInfo(WiFiClient &client) {
-	// line 1
 	long uptime = NTPtimeManager.getUptime();
 	if (uptime == 0) {
-		CPF("Up for: "); CP(millis());
+		client.printf("Up for: %d", millis());
 	} else {
 		char tmbuff[20];
-	    CPF("Up since: "); CP(NTPtimeManager.getTimeString(20, tmbuff, uptime)); CPF(" UTC ["); CP(millis()); CPF(" ms]");
+	    client.printf("Up since: %s UTC [%d ms]", NTPtimeManager.getTimeString(20, tmbuff, uptime), millis());
 	}
-	CPF(",&nbsp;&nbsp; FreeHeap: "); CP(ESP.getFreeHeap()); CPF("/"); CP(initialFreeHeapSize);
-	CPF("<br/>\n");
-	// line 2
-	CPF("Connected as: &nbsp;&nbsp;"); CP(WiFi.hostname().c_str());
-	CPF("&nbsp;&nbsp; to: &nbsp;&nbsp;"); CP(WiFi.SSID()); CPF("&nbsp;&nbsp;at: &nbsp;&nbsp;"); CP(WiFi.localIP());
-	CPF(",&nbsp;&nbsp;&nbsp;&nbsp;   signal strength: "); CP(WiFi.RSSI());
-	//CPNF("</h5>"); CPNF("<h4>");
+	client.printf_P(messagesInfoSection,
+			ESP.getFreeHeap(), initialFreeHeapSize,
+			WiFi.hostname().c_str(),
+			WiFi.SSID().c_str(),
+			WiFi.localIP().toString().c_str(),
+			WiFi.RSSI(),
+			the_temperature_logger.getStore().availableInStore(),
+			autoUpdateChecked ? "checked" : "",
+			"init");
+	client.printf_P(autoUpdatePollSection);
+	sendMessageUpdatePollSection(client);
+	client.printf("</span>");
+}
 
-	// Note: tstore count & dropped temperatures are for when we do graphing
-	// CPF("Stored: "); CP(tstore.count()); CPF(", ");
-	CPF("<br/>\n");
-	// line 3
-	CPF("Pending in store: "); CP(the_temperature_logger.getStore().availableInStore());
-	CPF("&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<button hx-get=\"/updatemessages\" hx-target=\"#logmsgs\" hx-swap=\"outerHTML\">Update messages</button><div style=\"line-height: 0.70;\"><br/></div>");
-	CPF("\n</small>\n");
-	//if (dropped_temperatures != 0) {
-	//  CPF(",&nbsp;&nbsp;   Dropped: "); CP(dropped_temperatures);
-	//}
-	//CPNF("</h5>");
-/*	- buttons section
-	  CPNF("<h3><table><tr>");
-	  CPNF("<td><form autocomplete="off" action=\"http:flushmessages.html\" title=\"Clear out log messages\" method=get><input type=submit value=\"Flush\"></form></td>");
-	  CPNF("<td><form autocomplete="off" action=\"http:synctostore.html\" title=\"Write out stored data to SPIFFS\" method=get><input type=submit value=\"Sync\"></form></td>");
-	  CPNF("<td><form autocomplete="off" action=\"http:listspiffs.html\" title=\"List SPIFFS files to log\" method=get><input type=submit value=\"List\"></form></td>");
-	  CPNF("<td><form autocomplete="off" action=\"http:fsdebug.html\" title=\"Open SPIFFS file get/put page\"method=get><input type=submit value=\"Files\"></form></td>");
-	  CPNF("<td><form autocomplete="off" action=\"http:togglefancontrol.html\" title=\"Enable/disable fan controller\"method=get><input type=submit value=\"Fan\"></form></td>");
-	  CPNF("<td><form autocomplete="off" action=\"http:togglefanstate.html\" title=\"Toggle fan on/off\"method=get><input type=submit value=\"Test\"></form></td>");
-	  CPNF("</td></tr></table></h3>");
-*/
-	//CPNF("<p>");
+void WebHandler::flushRecords() {
+	the_temperature_logger.getStore().flush();
+	WiFiClient &client = sendHeaderToClient();
+	MSGV("flushing temperature records");
+	client.printf("%d <span id=\"msgsToast\" hx-swap-oob=\"true\" hx-swap=\"outerHtml settle:3s\">flushed</span>",
+			the_temperature_logger.getStore().availableInStore());
+}
+
+void WebHandler::sendMessageUpdatePollSection(WiFiClient &client) {
+	if (autoUpdateChecked) client.printf_P(autoUpdatePoll);
+}
+
+void WebHandler::toggleMessagesAutoUpdate() {
+	autoUpdateChecked = ! autoUpdateChecked;
+	WiFiClient &client = sendHeaderToClient();
+	MSGV("sending autoupdate poll section");
+	sendMessageUpdatePollSection(client);
 }
 
 // print to client up to MAXLOGLINESSHOWN lines, first from log file 1 & then log file 0
@@ -498,10 +533,14 @@ static char scrollLogToBottom[] PROGMEM = R"=====(
 #define MAXLOGLINELEN 160
 #define MAXLOGLINESSHOWN 80
 
+static char dataAreaDefn[] PROGMEM = R"=====(
+<textarea readonly id="logmsgs" autocomplete="off" name="textbox" cols="120" rows="11.5">
+)=====";
+
 int WebHandler::sendMessagesData(WiFiClient &client) {
-	CPNF("<textarea readonly id=\"logmsgs\" autocomplete=\"off\" name=\"textbox\" cols=\"120\" rows=\"11.5\">");		// yields 12 lines in box
+	client.printf_P(dataAreaDefn);
 	int f0lines = countLinesInLogFile(0), f1lines = 0, lr = 0, lw1 = 0, lw0 = 0;
-	//CPF("f0lines: "); CPN(f0lines);
+	//client.printf("f0lines: %d", f0lines);
 	File f;											// first count lines in log file 0 as f0lines
 	char b[MAXLOGLINELEN+1];						// then print up to 50 - f0lines from log file 1
 	if (f0lines < MAXLOGLINESSHOWN) {
@@ -513,7 +552,7 @@ int WebHandler::sendMessagesData(WiFiClient &client) {
 			b[len] = '\0';
 			if (b[len-1] == '\r') b[len-1] = '\0';
 			if (lr++ >= f1lines - (MAXLOGLINESSHOWN - f0lines)) {
-				/*CP(lw); CPNF("  |  ");*/ CPN(b); lw1++;
+				client.println(b); lw1++;
 			}
 		}
 		f.close();
@@ -526,13 +565,13 @@ int WebHandler::sendMessagesData(WiFiClient &client) {
 		b[len] = '\0';
 		if (b[len-1] == '\r') b[len-1] = '\0';
 		if (lr++ >= (f0lines - MAXLOGLINESSHOWN)) {
-			/*CP(lw); CPNF("  ^  ");*/ CPN(b); lw0++;
+			client.println(b); lw0++;
 		}
 	}
 	f.close();
-	CPNF("</textarea>");
+	client.print("</textarea>");
 	client.printf_P(scrollLogToBottom);
-	MSGV("sent %d + %d log lines from f1: %d, f0: %d (%d)", lw1, lw0, f1lines, f0lines, countLinesInLogFile(0));
+	//MSGV("sent %d + %d log lines from f1: %d, f0: %d (%d)", lw1, lw0, f1lines, f0lines, countLinesInLogFile(0));
 	return lw1 + lw0;
 }
 
@@ -540,16 +579,13 @@ void WebHandler::updateMessages() {
 	WiFiClient &client = sendHeaderToClient();
 	MSGV("updating messages in textarea");
 	int r = sendMessagesData(client);
+	client.printf("<span id=\"pendingrecs\" hx-swap-oob=\"true\" hx-swap=\"innerHtml\">%d</span>",
+			the_temperature_logger.getStore().availableInStore());
 	MSGV("sent %d log lines", r);
 }
 
 // =========================================================================================
 // other functions
-
-void WebHandler::syncBuffer() {
-	the_temperature_logger.getStore().flush();
-	httpServer.send(200, "text/plain", "OK\n");
-}
 
 // list file system contents raw to client
 // note: doesn't seem to be any way of get a count of # of files
