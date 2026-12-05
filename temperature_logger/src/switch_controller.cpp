@@ -542,7 +542,7 @@ void SwitchController::maybeActuateSwitch() {
 	// update switch state if necessary whether auto or manual
 	// should perhaps be separate or part of perhapsAskForSwitchAddress()
 	unsigned long currentTime = millis();
-	if (! switchState != -1 && currentTime - lastSwitchStateCheckTime > switchStateCheckInterval) {
+	if (switchState == -1 && currentTime - lastSwitchStateCheckTime > switchStateCheckInterval) {
 		checkSwitchState();										// read back to make sure switch was set successfully
 		lastSwitchStateCheckTime = currentTime;
 	}
