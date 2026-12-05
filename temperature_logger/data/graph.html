@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <script src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.6.0/chart.min.js'></script>
+  <script src="https://code.jquery.com/jquery-1.12.4.js"></script>
+<script>
+  var webSocket, dataPlot, dpconfig;
+  var maxDataPoints = 1440;
+  var dataStart = 1440;
+  var resolution = 0;
+  var entriesAcquired = 0;
+  var sequenceNum = 0;
+  var atEnd = 0;
+  var lastTime = 0;
+
+  function removeData() {
+    dataPlot.data.labels.shift();
+    dataPlot.data.datasets[0].data.shift();
+  }
+  function clearData() {
+    dataPlot.data.labels.length = 0;
+    dataPlot.data.datasets[0].data.length = 0;
+    entriesAcquired = 0;
+    sequenceNum += 1;
+  }
+  function addData(label, data) {
+    if(dataPlot.data.labels.length > maxDataPoints) removeData();
+    dataPlot.data.labels.push(label);
+    dataPlot.data.datasets[0].data.push(data);
+    // dataPlot.update(); 
+  }
+  function getRequestParams(n, s) {
+    var k = 1, q = sequenceNum;
+    var virtPoints = resolution == 0 ? 100 : resolution == 1 ? 200 : 400;
+    if (maxDataPoints > virtPoints) k = Math.floor(maxDataPoints / virtPoints + 0.5);   // calculate sKip parameter 
+    atEnd = 0;                                    // side effect, resets atEnd till new data received 
+    return '?n='+n+'&s='+s+'&k='+k+'&q='+q;
+  }
+  function timerUpdate() {
+    if (atEnd) {
+      webSocket.send('/update?l='+lastTime+'&k=1&q='+sequenceNum);
+      atEnd = 0;
+    }
+  }
+  function init() {
+	console.debug('start of init');
+    dpconfig = {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [{
+          data: [],
+          label: "Temperature (C)",
+          borderWidth: 1.75,
+          pointRadius: 1.2,
+          tension: 0.4,
+          borderColor: "#3e95cd",
+          fill: false
+        }],
+     },
+     options: {
+    	 responsive: true,
+     }
+    }
+    dataPlot = new Chart(document.getElementById("line-chart"), dpconfig);
+    clearData();
+    webSocket = new WebSocket('ws://' + window.location.hostname + ':81/getData'+getRequestParams(maxDataPoints, dataStart));
+    setInterval(timerUpdate, 30);
+    // receive json data from sendData via websocket 
+    webSocket.onmessage = function(event) {
+      //console.debug(event.data);
+      var data = JSON.parse(event.data);
+      var sqn = data['seqNum'];
+      console.debug('ws msg rcvd, sqn: '+sqn+', osn: '+sequenceNum);
+      if (sqn != sequenceNum) return;
+      var curTemp = data['curTemp'];
+      dataPlot.data.datasets[0].label ="Temperature ("+curTemp+"\u00B0C)";
+      var darray = data['timetempflagdata'];
+      var entriesRepresented = data['entrRep'];
+      atEnd = data['atEnd'];                      // global flag
+      var i;
+      for (i=0; i<darray.length; i+=3) {
+        lastTime = darray[i+1];
+        var dt = new Date(lastTime*1000);
+        var t = (dt.getMonth()+1) + '/' + dt.getDate() + "-" + dt.getHours()+":"+("00"+dt.getMinutes()).slice(-2);
+        addData(t, darray[i+2]);
+      }
+      dataPlot.update();
+      entriesAcquired += entriesRepresented;
+      console.debug("got = "+(dataPlot.data.labels.length)+", representing = "+entriesAcquired);
+      if (entriesAcquired < maxDataPoints && ! atEnd) {          // should be redundant 
+        var ptsleft  = maxDataPoints - entriesAcquired;
+        var newstart = dataStart - entriesAcquired;
+        webSocket.send('/getData'+getRequestParams(ptsleft, newstart));
+      }
+    }
+    //console.debug('end of init');
+  }
+  // https://stackoverflow.com/questions/36949343/chart-js-dynamic-changing-of-chart-type-line-to-bar-as-example
+  // (https://jsfiddle.net/ta9ogpvj/1/)
+  //
+  function change(newType) {
+	  var ctx = document.getElementById("line-chart").getContext("2d");
+	  if (dataPlot) {						// Remove the old chart and all its event handles
+	    dataPlot.destroy();
+	  }
+	  // Chart.js modifies the object you pass in. Pass a copy of the object so we can use the original object later
+	  var temp = jQuery.extend(true, {}, dpconfig);
+	  temp.type = newType;
+	  dataPlot = new Chart(ctx, temp);
+	};
+
+  function buttonClick(f) {
+    if (f == 1) {               // pan left
+      dataStart += maxDataPoints / 2;
+      resolution = 0;
+    } else if (f == 5) {        // pan right
+      dataStart -= maxDataPoints / 2;
+      resolution = 0;
+    } else if (f == 2) {        // zoom in 
+      var c = dataStart - maxDataPoints / 2;
+      maxDataPoints = maxDataPoints / 1.5;
+      dataStart = c + maxDataPoints / 2;
+      resolution = 0;
+    } else if (f == 4) {        // zoom out 
+      var c = dataStart - maxDataPoints / 2;
+      maxDataPoints = maxDataPoints * 1.8;
+      dataStart = c + maxDataPoints / 2;
+      resolution = 0;
+    } else if (f == 3) {        // increase resolution 
+      resolution += 1;
+    } else if (f == 6) {
+    	change('line');
+    } else if (f == 7) {
+    	change('bar');
+    }
+    dataStart = Math.floor(dataStart);
+    maxDataPoints = Math.floor(maxDataPoints);
+    if (dataStart < maxDataPoints) dataStart = maxDataPoints;     // stops it asking for data beyond time now
+    clearData();
+    webSocket.send('/getData'+getRequestParams(maxDataPoints, dataStart));
+  }
+</script>
+  <title>Temperature graph 7</title>
+</head>
+<body onload="javascript:init()">
+<div>
+  <canvas id="line-chart" width="600" height="300"></canvas>
+</div>
+<hr/>
+<div>
+<table style="width:100%"><tr>
+<td><button style="width: 100px; height: 30px;" title="pan to the left" onclick="buttonClick(1)">&lt;</button></td>
+<td><button style="width: 100px; height: 30px;" title="zoom in" onclick="buttonClick(2)">+</button></td>
+<td><button style="width: 100px; height: 30px;" title="increase resolution" onclick="buttonClick(3)">*</button></td>
+<td><button style="width: 100px; height: 30px;" title="zoom out" onclick="buttonClick(4)">-</button></td>
+<td><button style="width: 100px; height: 30px;" title="pan to the right" onclick="buttonClick(5)">&gt;</button></td>
+<td style="width:100%">&nbsp;</td>
+<td align="right"><button style="width: 100px; height: 30px;" title="draw as a line graph" onclick="buttonClick(6)">Line</button></td>
+<td align="right"><button style="width: 100px; height: 30px;" title="draw as a bar chart" onclick="buttonClick(7)">Bar</button></td>
+</tr></table>
+</div>
+<script>console.debug('end of body');</script>
+</body>
+</html>

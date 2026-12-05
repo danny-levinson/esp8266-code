@@ -26,6 +26,7 @@ static const char *appVersion = "1.0";	// represents app (non-common) part of ve
 static float g_calib = 0.0;
 
 void WebHandler::registerAppRoutes(bool asStation) {
+	httpServer.on("/", HTTP_GET, [this]() { this->temperaturesSendPage(); });
 	httpServer.on("/index.html", HTTP_GET, [this]() { this->temperaturesSendPage(); });
 	httpServer.on("/temperatures.html", HTTP_GET, [this]() { this->temperaturesSendPage(); });
 	httpServer.on("/config.html", HTTP_GET, [this]() { this->configSendPage(); });
@@ -151,6 +152,13 @@ void send_std_header(WiFiClient &client, const char *title) {
 // =========================================================================================
 // temperature page handler
 
+// mini graph - no web socket interaction
+
+// notes:
+//	Debug & Network are handled by WebHandlerBase
+//	Switch handling is now on Settings (config) page, see configSendPage() below
+//	Graph is handled by an actual web page, graph.html, in /data
+
 static char temperature_page_header[] PROGMEM = R"=====(
 <table>
 <tr><th colspan=4>Current&nbsp;temperature:&nbsp;%s&deg;C at&nbsp;%s</th></tr>
@@ -158,9 +166,8 @@ static char temperature_page_header[] PROGMEM = R"=====(
 <tr>
 <td style="text-align:left"><a href="graph.html">Graph</a></td>
 <td style="text-align:center"><a href="config.html">Settings</a></td>
-<td style="text-align:center"><a href="switch.html">Switch</a></td>
-<td style="text-align:center"><a href="networkdata.html">Network</a></td>
-<td style="text-align:right"><a href="debug.html">Debug</a></td>
+<td style="text-align:center"><a href="settings">Network</a></td>
+<td style="text-align:right"><a href="debug">Debug</a></td>
 </tr>
 <tr><td>&nbsp;</td></tr>
 <tr><td colspan=4 style="text-align:center">
