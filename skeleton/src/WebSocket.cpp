@@ -17,7 +17,7 @@
 
 // definitions of global constants declared in CommonGlobals & set by ui; initialized from file system file
 
-int g_manual, g_damperopen;
+int g_manual;
 
 g_data_struct g_data_with_names[] = {
 	&cg_offset,       "offset",
