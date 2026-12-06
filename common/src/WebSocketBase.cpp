@@ -64,6 +64,14 @@ bool WebSocketBase::handleCommonWebSocketMessage(uint8_t num,
 		wsSend(num, "hello from base");
     	return true;
 
+    // note: we are the server so we should be sending pings, not receiving them
+	case WStype_PING:
+		//webSocket.sendPing(num);
+		return true;
+	case WStype_PONG:	// ignore
+		//MSGV("%s pong", pfx);
+		break;
+
 	case WStype_TEXT:
         if (msg == "ping") {
         	wsSend(num, "pong");
