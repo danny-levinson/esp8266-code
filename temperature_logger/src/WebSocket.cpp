@@ -23,7 +23,7 @@ g_data_struct g_data_with_names[] = {
 	&cg_offset,       "offset",
 	&cg_tzone,        "tzone",
 	&cg_dst,          "dst",
-	&g_manual,		 "manual",		// for illustration
+	&g_manual,		  "manual",		// for illustration
 	NULL, NULL
 };
 
@@ -33,7 +33,8 @@ WebSocketApp::WebSocketApp(uint16_t port) : WebSocketBase(port) {
 
 void WebSocketApp::handleAppWebSocketMessage(uint8_t num,
                                              WStype_t type,
-                                             String &payload)
+                                             const uint8_t *payload,
+											 size_t len)
 {
 	//String pfx = "["+String(num)+"] ";		// num is the websocket connection id if needed for feedback
     if (type != WStype_TEXT) {

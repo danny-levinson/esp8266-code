@@ -20,7 +20,8 @@ public:
 protected:
     void handleAppWebSocketMessage(uint8_t num,
                                    WStype_t type,
-                                   String &msg) override;
+                                   const uint8_t *payload,
+								   size_t len) override;
 };
 
 

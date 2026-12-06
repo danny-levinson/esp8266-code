@@ -54,22 +54,23 @@ WebSocketApp::WebSocketApp(uint16_t port) : WebSocketBase(port) {
 
 void WebSocketApp::handleAppWebSocketMessage(uint8_t num,
                                              WStype_t type,
-                                             String &payload)
+											 const uint8_t *payload,
+											 size_t len)
 {
 	//String pfx = "["+String(num)+"] ";		// num is the websocket connection id if needed for feedback
     if (type != WStype_TEXT) {
     	SPRNTF(1, "message of unknown type '%d' ignored\n", type);
     	return;
-	} else  if (strstr(payload.c_str(), "/activatemanual") != NULL) {
+	} else  if (strstr((char*)payload, "/activatemanual") != NULL) {
 		SPRTLN(1, "manualactive was clicked");
 		do_activatemanual(num);
-	} else  if (strstr(payload.c_str(), "/activateauto") != NULL) {
+	} else  if (strstr((char*)payload, "/activateauto") != NULL) {
 		SPRTLN(1, "autoactive was clicked");
 		do_activateauto(num);
-	} else  if (strstr(payload.c_str(), "/opendamper") != NULL) {
+	} else  if (strstr((char*)payload, "/opendamper") != NULL) {
 		SPRTLN(1, "opendamper was clicked");
 		do_opendamper(num);
-	} else  if (strstr(payload.c_str(), "/closedamper") != NULL) {
+	} else  if (strstr((char*)payload, "/closedamper") != NULL) {
 		SPRTLN(1, "closedamper was clicked");
 		do_closedamper(num);
 	} else {

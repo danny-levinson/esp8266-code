@@ -13,6 +13,7 @@
 #include "CommonGlobals.h"
 
 #include "SerialDebugHelper.h"
+#include "MsgLogHandler.h"
 
 
 #define MSG(x) SPRTLN(1, x)
@@ -27,18 +28,22 @@ void WebSocketBase::setupWebsocket()
 {
 	common_globals.restoreDataFromFile();					// state data
     webSocket.begin();
-    webSocket.onEvent([this](uint8_t num, WStype_t type, uint8_t *payload, size_t len) {
-        String msg;
+    webSocket.onEvent([this](uint8_t num, WStype_t type, const uint8_t *cpayload, size_t clen) {
 
-        if (type == WStype_TEXT) {
-            msg = String((char*)payload).substring(0, len);
-        }
+    	uint8_t payload[128];			// guarantee payload is null terminated
+    	size_t len = 128;
+    	if (clen >= len) {
+    		MSGE("payload in websocket call is too long (%d)", clen);
+    	}
+    	else len = clen;
+    	strncpy((char*)payload, (const char*)payload, len);
+    	if (payload[len-1] != 0) payload[len-1] = '\0';
 
-        // Common handling first
-        if (! this->handleCommonWebSocketMessage(num, type, msg)) {
+    	// Common handling first
+        if (! this->handleCommonWebSocketMessage(num, type, payload, len)) {
 
         	// App-specific handling if not handled by common
-        	this->handleAppWebSocketMessage(num, type, msg);
+        	this->handleAppWebSocketMessage(num, type, payload, len);
         }
     });
 }
@@ -49,52 +54,52 @@ void WebSocketBase::setupWebsocket()
  */
 bool WebSocketBase::handleCommonWebSocketMessage(uint8_t num,
                                                  WStype_t type,
-                                                 const String &msg)
+                                                 const uint8_t *payload,
+												 size_t len)
 {
-	String pfx = "["+String(num)+"] ";		// num is the websocket connection id
 	switch (type) {
 	default:
-		MSG(pfx+"type: "+String(type));
+		MSGV("[%d] type: %d (pong is %d)", num, type, WStype_PONG);
 		return false;
 
 	case WStype_CONNECTED: {               // if a new websocket connection is established
         IPAddress ip = webSocket.remoteIP(num);
-        MSG(pfx+"Connected from "+String(ip[0])+"."+String(ip[1])+"."+String(ip[2])+"."+String(ip[3])+" url: "+msg);
+        MSGV("[%d] Connected from %d.%d.%d.%d url: %s", num, ip[0], ip[1], ip[2], ip[3], payload);
     	}
-		wsSend(num, "hello from base");
-    	return true;
+		//wsSend(num, "hello from base");
+    	return len == 0 ? true : false;
 
-    // note: we are the server so we should be sending pings, not receiving them
+    // note: we are the server so we should be sending pings (at a lower level), not receiving them
 	case WStype_PING:
-		//webSocket.sendPing(num);
+		MSGV("[%d] ping", num);
 		return true;
-	case WStype_PONG:	// ignore
-		//MSGV("%s pong", pfx);
-		break;
+	case WStype_PONG:	// ignore, as this should already have been handled at a lower level
+		MSGV("[%d] pong", num);
+		return true;
 
 	case WStype_TEXT:
-        if (msg == "ping") {
-        	wsSend(num, "pong");
+        if (strcmp((const char*)payload, "ping") == 0) {			// drop this?
+        	wsSend(num, "pong", 4);
         	return true;
         }
-        if (strstr(msg.c_str(), "/updatetime") != NULL) {
+        if (strstr((const char*)payload, "/updatetime") != NULL) {
         	sendTimeData(num);
         	return true;
         }
-        if (strstr(msg.c_str(), "/initialise") != NULL) {
-    		//SPRTLN(1, pfx+"initialising: "+(char*)payload);
+        if (strstr((const char*)payload, "/initialise") != NULL) {
+    		//MSGV("[%d] initialising: %s", num, (const char*)payload);
     		sendInitData(num);
     		return true;
     	}
-        if (strstr(msg.c_str(), "/change?") != NULL) {				// handle changes to global (gdata) variables
-    		SPRTLN(1, pfx+"change: "+msg.c_str());
+        if (strstr((const char*)payload, "/change?") != NULL) {				// handle changes to global (gdata) variables
+    		MSGV("[%d] change: %s", num, (const char*)payload);
     		char *varname; int varval, radio;
-    		parseSocketChangePayload(msg.c_str(), &varname, varval, radio);
-    		if (varname == NULL) { SPRTLN(1, "message not found"); }
+    		parseSocketChangePayload((const char*)payload, &varname, varval, radio);
+    		if (varname == NULL) { MSGE("message not found in handleCommonWebSocketMessage()"); }
     		else common_globals.setVarByName(varname, varval, radio);
     		return true;
         }
-        if (strstr(msg.c_str(), "/demo") != NULL) {
+        if (strstr((const char*)payload, "/demo") != NULL) {
         	common_globals.showGVars();
         	//do_demo();
         	return true;
@@ -102,7 +107,7 @@ bool WebSocketBase::handleCommonWebSocketMessage(uint8_t num,
         return false;
 
     case WStype_DISCONNECTED:             // if the websocket is disconnected
-    	MSG(pfx+"Disconnected!\n");
+    	MSGV("[%d] Disconnected!\n", num);
     	return true;
     }
 	return false;
@@ -174,13 +179,8 @@ void WebSocketBase::sendTimeData(uint8_t clientnum) {
 	wsSend(clientnum, jsonout.c_str(), jsonout.length());
 }
 
-void WebSocketBase::wsSend(uint8_t num, const String &msg)
-{
-	webSocket.sendTXT(num, msg.c_str());
-}
 
-
-void WebSocketBase::wsSend(uint8_t num, const char *msg, int len)
+void WebSocketBase::wsSend(uint8_t num, const char *msg, size_t len)
 {
 	webSocket.sendTXT(num, msg, len);
 }
