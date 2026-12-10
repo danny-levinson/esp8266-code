@@ -94,5 +94,6 @@ private:
 	void send_octets_preamble(WiFiClient &client, unsigned int len);
 };
 
+extern float g_calib;
 
 #endif /* WEBHANDLER_H_ */

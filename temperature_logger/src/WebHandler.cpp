@@ -23,7 +23,7 @@
 
 static const char *appVersion = "1.0";	// represents app (non-common) part of version for entire app
 
-static float g_calib = 0.0;
+float g_calib = 0.0;
 
 void WebHandler::registerAppRoutes(bool asStation) {
 	httpServer.on("/", HTTP_GET, [this]() { this->temperaturesSendPage(); });

@@ -35,6 +35,7 @@
     var virtPoints = resolution == 0 ? 100 : resolution == 1 ? 200 : 400;
     if (maxDataPoints > virtPoints) k = Math.floor(maxDataPoints / virtPoints + 0.5);   // calculate sKip parameter 
     atEnd = 0;                                    // side effect, resets atEnd till new data received 
+    //console.debug('getRequestParams, sequenceNum = '+q);
     return '?n='+n+'&s='+s+'&k='+k+'&q='+q;
   }
   function timerUpdate() {
@@ -72,12 +73,16 @@
       //console.debug(event.data);
       var data = JSON.parse(event.data);
       var sqn = data['seqNum'];
-      console.debug('ws msg rcvd, sqn: '+sqn+', osn: '+sequenceNum);
-      if (sqn != sequenceNum) return;
+      console.debug('ws msg rcvd - 1, sqn: '+sqn+', osn: '+sequenceNum);
+      if (sqn != sequenceNum) {
+        console.debug('ws msg rcvd sequence error, sqn: '+sqn+', osn: '+sequenceNum);
+        return;
+      }
       var curTemp = data['curTemp'];
       dataPlot.data.datasets[0].label ="Temperature ("+curTemp+"\u00B0C)";
       var darray = data['timetempflagdata'];
       var entriesRepresented = data['entrRep'];
+      console.debug('ws msg rcvd ok, sqn: '+sqn+', osn: '+sequenceNum+', temp: '+curTemp+', len: '+darray.length+' for '+entriesRepresented);
       atEnd = data['atEnd'];                      // global flag
       var i;
       for (i=0; i<darray.length; i+=3) {
@@ -92,7 +97,9 @@
       if (entriesAcquired < maxDataPoints && ! atEnd) {          // should be redundant 
         var ptsleft  = maxDataPoints - entriesAcquired;
         var newstart = dataStart - entriesAcquired;
-        webSocket.send('/getData'+getRequestParams(ptsleft, newstart));
+        var req = '/getData'+getRequestParams(ptsleft, newstart);
+        console.debug("asking for more data: ptsleft: "+ptsleft+", newstart: "+newstart);
+        webSocket.send(req);
       }
     }
     //console.debug('end of init');
@@ -139,7 +146,9 @@
     maxDataPoints = Math.floor(maxDataPoints);
     if (dataStart < maxDataPoints) dataStart = maxDataPoints;     // stops it asking for data beyond time now
     clearData();
-    webSocket.send('/getData'+getRequestParams(maxDataPoints, dataStart));
+    var req = '/getData'+getRequestParams(maxDataPoints, dataStart);
+    console.debug('sending new request: '+req);
+    webSocket.send(req);
   }
 </script>
   <title>Temperature graph 7</title>
