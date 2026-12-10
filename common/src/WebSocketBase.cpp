@@ -30,14 +30,14 @@ void WebSocketBase::setupWebsocket()
     webSocket.begin();
     webSocket.onEvent([this](uint8_t num, WStype_t type, const uint8_t *cpayload, size_t clen) {
 
-    	uint8_t payload[128];			// guarantee payload is null terminated
+    	uint8_t payload[128+1];			// guarantee payload is null terminated
     	size_t len = 128;
     	if (clen >= len) {
     		MSGE("payload in websocket call is too long (%d)", clen);
     	}
     	else len = clen;
-    	strncpy((char*)payload, (const char*)payload, len);
-    	if (payload[len-1] != 0) payload[len-1] = '\0';
+    	strncpy((char*)payload, (const char*)cpayload, len);
+    	if (payload[len] != 0) payload[len] = '\0';
 
     	// Common handling first
         if (! this->handleCommonWebSocketMessage(num, type, payload, len)) {
@@ -64,7 +64,7 @@ bool WebSocketBase::handleCommonWebSocketMessage(uint8_t num,
 
 	case WStype_CONNECTED: {               // if a new websocket connection is established
         IPAddress ip = webSocket.remoteIP(num);
-        MSGV("[%d] Connected from %d.%d.%d.%d url: %s", num, ip[0], ip[1], ip[2], ip[3], payload);
+        MSGV("[%d] Connected from %d.%d.%d.%d url: %s", num, ip[0], ip[1], ip[2], ip[3], (const char*)payload);
     	}
 		//wsSend(num, "hello from base");
     	return len == 0 ? true : false;
