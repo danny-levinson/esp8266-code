@@ -133,22 +133,6 @@ void WebHandler::renderAppDebugInfo() {
 // ----------------------------------- HTTP support code -----------------------------------
 
 
-static char *std_page_header PROGMEM = R"=====(
-<!DOCTYPE HTML>
-<html lang="">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>%s</title>
-</head>
-<body>
-<h2>%s</h2>
-)=====";
-
-void send_std_header(WiFiClient &client, const char *title) {
-	client.printf_P(std_page_header, title, title);
-}
-
 // =========================================================================================
 // temperature page handler
 
@@ -266,14 +250,6 @@ void WebHandler::temperaturesSendPage() {
 // =========================================================================================
 // config & messages page
 
-
-static char config_page_header[] PROGMEM = R"=====(
-<script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js" 
-          integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg"
-          crossorigin="anonymous"></script>
-<style>input, button { font-family: Arial,Helvetica,sans-serif; font-size:smaller; }</style>
-)=====";
-
 static char config_section_header[] PROGMEM = R"=====(
 <b>%s</b> &nbsp;&nbsp;&nbsp;&nbsp;
 <small>
@@ -301,8 +277,7 @@ void WebHandler::configSendPage() {
 	WiFiClient &client = sendHeaderToClient();
 	MSGV("sending configuration page");
 	String title = String("Configuration for: ") + WiFi.hostname();
-	send_std_header(client, title.c_str());
-	client.printf_P(config_page_header);
+	send_std_header(client, title.c_str(), true);
 
 	client.printf_P(config_section_header, "Times");
 	sendTimeInfo(client, "init");

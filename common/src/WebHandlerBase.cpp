@@ -175,16 +175,36 @@ void WebHandlerBase::handleGeneric() {
 
 // Debug page handler
 
-static char debug_page_header[] PROGMEM = R"=====(
+static char *std_page_header1 PROGMEM = R"=====(
 <!DOCTYPE HTML>
 <html lang="">
 <head>
   <meta charset="UTF-8">
-  <title>%s Debug</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>%s</title>
+)=====";
+
+static char *std_page_header2 PROGMEM = R"=====(
+<script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js" 
+          integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg"
+          crossorigin="anonymous"></script>
+<style>input, button { font-family: Arial,Helvetica,sans-serif; font-size:smaller; }</style>
+)=====";
+
+static char *std_page_header3 PROGMEM = R"=====(
 </head>
 <body>
-<h2>%s Debug</h2>
+<h2>%s</h2>
 )=====";
+
+
+// note: withhtmx also gives smaller text on buttons & checkboxes
+
+void WebHandlerBase::send_std_header(WiFiClient &client, const char *title, bool withhtmx) {
+	client.printf_P(std_page_header1, title);
+	if (withhtmx) client.printf_P(std_page_header2);
+	client.printf_P(std_page_header3, title);
+}
 
 static char debug_page_form1[] PROGMEM = R"=====(
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
@@ -250,7 +270,9 @@ void WebHandlerBase::renderCommonDebugInfo() {
 	sendHeaderToClient();
 	WiFiClient client = httpServer.client();
 	MSG("sending debug page");
-	client.printf_P(debug_page_header, textname, textname);
+	char title[40], *ttlextn = " Debug";
+	strcat(stpncpy(title, textname, 40-strlen(ttlextn)), ttlextn);
+	send_std_header(client, title, true);
 
 	CPF("<h4>");
 	long uptime = NTPtimeManager.getUptime();

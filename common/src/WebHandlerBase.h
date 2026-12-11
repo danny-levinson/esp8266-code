@@ -58,6 +58,7 @@ protected:
     void renderCommonDebugInfo();
     void handleCommonSettings();
     void handleFileUpload();
+    void send_std_header(WiFiClient &client, const char *title, bool withhtmx = false);
 
     void handleDebugPage();      // parcels out its responsibilities between base & app
 
