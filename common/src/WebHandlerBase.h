@@ -48,17 +48,20 @@ protected:
 	// Extension points for derived classes
 	virtual const char *getAppVersion() = 0;
     virtual void registerAppRoutes(bool asStation) = 0;
-    virtual void renderAppDebugInfo() = 0;
+    virtual void renderAppDebugInfo(WiFiClient &client) = 0;
 
     // Optional WebSocket extension
     virtual void handleAppWebSocketMessage(const char *msg) { }
 
     // Shared helpers
     void registerCommonRoutes(bool as_station);
-    void renderCommonDebugInfo();
+    WiFiClient &renderCommonDebugInfo();
     void handleCommonSettings();
     void handleFileUpload();
-    void send_std_header(WiFiClient &client, const char *title, bool withhtmx = false);
+    void send_std_page_header(WiFiClient &client, const char *title, bool withhtmx = false);
+    void send_std_page_trailer(WiFiClient &client);
+    void send_std_section_header(WiFiClient &client, const char *name);
+    void send_std_section_trailer(WiFiClient &client);
 
     void handleDebugPage();      // parcels out its responsibilities between base & app
 

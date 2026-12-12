@@ -121,8 +121,7 @@ Temperature: %.3f &deg;C, &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Delay: %u msecs
 //</form>
 //)=====";
 
-void WebHandler::renderAppDebugInfo() {
-	WiFiClient client = httpServer.client();
+void WebHandler::renderAppDebugInfo(WiFiClient &client) {
 	float tmp = the_temperature_logger.getLastTemperature();
 	unsigned int del = the_temperature_logger.getLastDelayTime();
 	client.printf_P(debug_page_form_extra, tmp, del);
@@ -204,8 +203,6 @@ function addData(label, data) {
 static char temperature_page_trailer[] PROGMEM = R"=====(
 dataplot.update();
 </script>
-</body>
-</html>
 )=====";
 
 static const int MAXRETURNS = 30;
@@ -215,7 +212,7 @@ void WebHandler::temperaturesSendPage() {
 	MSGV("sending temperatures page");
 
 	String title = String("Temperature Logger for: ") + WiFi.hostname();
-	send_std_header(client, title.c_str());				// may need to add .js retrieval
+	send_std_page_header(client, title.c_str());				// may need to add .js retrieval
 	char tbuff[20];
 	NTPtimeManager.getTimeString(20, tbuff, NTPtimeManager.getAdjustedTime(cg_tzone, cg_dst, cg_offset));
 	client.printf_P(temperature_page_header, the_temperature_logger.getLastTemperatureAsString(g_calib/10.0), tbuff);
@@ -242,23 +239,14 @@ void WebHandler::temperaturesSendPage() {
 	MSGV("finished adding data");
 	//client.printf("addData('12:00', '20.0');\n");
 	client.printf_P(temperature_page_trailer);
-	MSGV("sent trailer");
+	send_std_page_trailer(client);
+	//MSGV("sent trailer");
 }
 
 // End temperature page handler ^^^
 
 // =========================================================================================
 // config & messages page
-
-static char config_section_header[] PROGMEM = R"=====(
-<b>%s</b> &nbsp;&nbsp;&nbsp;&nbsp;
-<small>
-)=====";
-
-static char config_section_trailer[] PROGMEM = R"=====(
-</small>
-<hr/>
-)=====";
 
 
 #if INCLUDEFADINGTEST
@@ -277,26 +265,27 @@ void WebHandler::configSendPage() {
 	WiFiClient &client = sendHeaderToClient();
 	MSGV("sending configuration page");
 	String title = String("Configuration for: ") + WiFi.hostname();
-	send_std_header(client, title.c_str(), true);
+	send_std_page_header(client, title.c_str(), true);
 
-	client.printf_P(config_section_header, "Times");
+	send_std_section_header(client, "Times");
 	sendTimeInfo(client, "init");
-	client.printf_P(config_section_trailer);
+	send_std_section_trailer(client);
 #if INCLUDEFADINGTEST
 	client.printf_P(fadingTestCode);
 #endif
-	client.printf_P(config_section_header, "Temperature");
+	send_std_section_header(client, "Temperature");
 	sendTemperatureInfo(client, "init");
-	client.printf_P(config_section_trailer);
+	send_std_section_trailer(client);
 
-	client.printf_P(config_section_header, "Switch control");
+	send_std_section_header(client, "Switch control");
 	the_switch_controller->configSendSwitchSection(client, "init");
-	client.printf_P(config_section_trailer);
+	send_std_section_trailer(client);
 
-	client.printf_P(config_section_header, "Messages");
+	send_std_section_header(client, "Messages");
 	sendMessagesInfo(client);
 	int lw = sendMessagesData(client);
-	client.println("</body>\n</html>");
+	send_std_section_trailer(client);
+	send_std_page_trailer(client);
 	//MSGV("lines written: %d\n", lw);
 }
 

@@ -47,7 +47,7 @@ public:
 
 	const char *getAppVersion() override;
     void registerAppRoutes(bool asStation) override;
-	void renderAppDebugInfo() override;
+	void renderAppDebugInfo(WiFiClient &client) override;
 	void appLoopWebhandling() override;
 
 private:

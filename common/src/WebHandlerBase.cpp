@@ -197,13 +197,40 @@ static char *std_page_header3 PROGMEM = R"=====(
 <h2>%s</h2>
 )=====";
 
+static char std_page_trailer[] PROGMEM = R"=====(
+</body>
+</html>
+)=====";
+
+static char std_section_header[] PROGMEM = R"=====(
+<hr/>
+<b>%s</b> &nbsp;&nbsp;&nbsp;&nbsp;
+<small>
+)=====";
+
+static char std_section_trailer[] PROGMEM = R"=====(
+</small>
+)=====";
+
 
 // note: withhtmx also gives smaller text on buttons & checkboxes
 
-void WebHandlerBase::send_std_header(WiFiClient &client, const char *title, bool withhtmx) {
+void WebHandlerBase::send_std_page_header(WiFiClient &client, const char *title, bool withhtmx) {
 	client.printf_P(std_page_header1, title);
 	if (withhtmx) client.printf_P(std_page_header2);
 	client.printf_P(std_page_header3, title);
+}
+
+void WebHandlerBase::send_std_page_trailer(WiFiClient &client) {
+	client.printf_P(std_page_trailer);
+}
+
+void WebHandlerBase::send_std_section_header(WiFiClient &client, const char *name) {
+	client.printf_P(std_section_header, name);
+}
+
+void WebHandlerBase::send_std_section_trailer(WiFiClient &client) {
+	client.printf_P(std_section_trailer);
 }
 
 static char debug_page_form1[] PROGMEM = R"=====(
@@ -260,19 +287,13 @@ static char debug_page_form4[] PROGMEM = R"=====(
 <b>Wifi performance monitoring:</b><br/>
 )=====";
 
-static char debug_page_trailer[] PROGMEM = R"=====(
-</body>
-</html>
-)=====";
 
-
-void WebHandlerBase::renderCommonDebugInfo() {
-	sendHeaderToClient();
-	WiFiClient client = httpServer.client();
+WiFiClient &WebHandlerBase::renderCommonDebugInfo() {
+	WiFiClient &client = sendHeaderToClient();
 	MSG("sending debug page");
 	char title[40], *ttlextn = " Debug";
 	strcat(stpncpy(title, textname, 40-strlen(ttlextn)), ttlextn);
-	send_std_header(client, title, true);
+	send_std_page_header(client, title, true);
 
 	CPF("<h4>");
 	long uptime = NTPtimeManager.getUptime();
@@ -330,13 +351,13 @@ void WebHandlerBase::renderCommonDebugInfo() {
 	client.printf("<tr><td>Total station uptime: %0.3f</td><td>Total access point uptime: %0.3f</td></tr>\r\n",
 			wifi_instance->getTotalStaUptime()/1000.0, wifi_instance->getTotalApUptime()/1000.0);
 	client.printf("</table>");
+	return client;
 }
 
 void WebHandlerBase::handleDebugPage() {
-	WiFiClient client = httpServer.client();
-	renderCommonDebugInfo();
-	renderAppDebugInfo();
-	CP(FPSTR(debug_page_trailer));
+	WiFiClient &client = renderCommonDebugInfo();
+	renderAppDebugInfo(client);
+	send_std_page_trailer(client);
 }
 
 WiFiClient &WebHandlerBase::sendHeaderToClient(bool html, char *status) {
