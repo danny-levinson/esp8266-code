@@ -133,13 +133,6 @@ bool WebHandlerBase::handleFileRead(String path) { // send the right file to the
 }
 
 
-
-#define CP(s) client.print(s)
-#define CPN(s) client.println(s)
-#define CPF(s) client.print(F(s))
-#define CPNF(s) client.println(F(s))
-
-
 // publish a message if the url doesn't correspond to anything
 // i.e. send 404 response
 
@@ -152,7 +145,7 @@ void WebHandlerBase::handleNotFound(String path) {
 		message += " " + httpServer.argName(i) + " = " + httpServer.arg(i);
 	}
 	message += "\n";
-	CP(message);
+	client.print(message);
 }
 
 void WebHandlerBase::handleIgnore() {
@@ -378,18 +371,13 @@ void WebHandlerBase::handleDebugPage() {
 
 WiFiClient &WebHandlerBase::sendHeaderToClient(bool html, char *status) {
 	WiFiClient &client = httpServer.client();
-	CPF("HTTP/1.1");
-	CPN(status);
-	CPF("Content-Type: text/");
-	CPN(html ? "html" : "plain");
-	//CPNF("Connection: close");
-	CPN();
+	client.printf("HTTP/1.1 %s\r\nContent-Type: text/%s\r\n\r\n", status, html ? "html" : "plain");
 	return client;
 }
 
 void WebHandlerBase::sendToClient(char *s, bool html) {
 	WiFiClient &client = sendHeaderToClient(html);
-	CPN(s);
+	client.printf("%s\r\n", s);
 }
 
 bool WebHandlerBase::setTimeModifiersFromServer() {
@@ -439,7 +427,7 @@ void WebHandlerBase::debugSetLoopDelay() {
 	WiFiClient &client = sendHeaderToClient(false);
 	if (! good) {
 		//SPRTLN(1, "failed to parse delay time for setting");
-		CPNF("failed setting loop delay time");
+		client.printf("failed setting loop delay time\r\n");
 		return;
 	}
 	//SPRNTF(1, "setting loop delay time: dt: %d\r\n", dt);
