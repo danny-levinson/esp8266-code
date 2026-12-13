@@ -501,7 +501,7 @@ static char scrollLogToBottom[] PROGMEM = R"=====(
 #define MAXLOGLINESSHOWN 80
 
 static char dataAreaDefn[] PROGMEM = R"=====(
-<textarea readonly id="logmsgs" autocomplete="off" name="textbox" cols="120" rows="11.5">
+<textarea readonly id="logmsgs" autocomplete="off" name="textbox" cols="120" rows="17.5" style="font-size:smaller;">
 )=====";
 
 int WebHandler::sendMessagesData(WiFiClient &client) {
