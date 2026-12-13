@@ -56,14 +56,13 @@ bool WebHandler::restoreAppData() {
 //</form>
 //)=====";
 
-void WebHandler::renderAppDebugInfo()
+void WebHandler::renderAppDebugInfo(WiFiClient &client)
 {
-	WiFiClient client = httpServer.client();
-//	CP(FPSTR(debug_page_form_extra));
+//	client.printf_P(debug_page_form_extra);
 //	int ang1, ang2;
 //	the_damper.get_servo_angles(ang1, ang2);
 //	client.printf("Closed: <input type=\"text\" name=\"ang1\" size=\"4\" value=\"%d\">\r\n", ang1);
 //	client.printf("Open: <input type=\"text\" name=\"ang2\" size=\"4\" value=\"%d\">\r\n", ang2);
-//	CP(FPSTR(debug_page_form_ender));
+//	client.printf_P(debug_page_form_ender);
 }
 

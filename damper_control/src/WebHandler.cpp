@@ -45,11 +45,6 @@ bool WebHandler::restoreAppData() {
 }
 
 
-#define CP(s) client.print(s)
-#define CPN(s) client.println(s)
-#define CPF(s) client.print(F(s))
-#define CPNF(s) client.println(F(s))
-
 void WebHandler::debug_set_servo_angles() {
 	int ang1, ang2;
 	bool good = true;
@@ -81,12 +76,11 @@ static char debug_page_form_ender[] PROGMEM = R"=====(
 </form>
 )=====";
 
-void WebHandler::renderAppDebugInfo() {
-	WiFiClient &client = httpServer.client();
-	CP(FPSTR(debug_page_form_extra));
+void WebHandler::renderAppDebugInfo(WiFiClient &client) {
+	client.printf_P(debug_page_form_extra);
 	int ang1, ang2;
 	the_damper.get_servo_angles(ang1, ang2);
 	client.printf("Closed: <input type=\"number\" min=\"0\" max=\"180\" name=\"ang1\" size=\"4\" value=\"%d\">\r\n", ang1);
 	client.printf("Open: <input type=\"number\" min=\"0\" max=\"180\" name=\"ang2\" size=\"4\" value=\"%d\">\r\n", ang2);
-	CP(FPSTR(debug_page_form_ender));
+	client.printf_P(debug_page_form_ender);
 }
