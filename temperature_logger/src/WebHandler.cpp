@@ -111,20 +111,16 @@ bool WebHandler::restoreAppData() {
 
 
 static const char debug_page_form_extra[] PROGMEM = R"=====(
-<hr/>
-<b>App data:</b><br/>
-Temperature: %.3f &deg;C, &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Delay: %u msecs
+<div style="line-height:0.2;"><br/></div>
+Temperature: %.3f &deg;C,<span style="display:inline-block; width:20px;"></span>Delay: %u msecs
 )=====";
-
-//static char debug_page_form_ender[] PROGMEM = R"=====(
-//  <input class="button" type="submit" value="Set" />
-//</form>
-//)=====";
 
 void WebHandler::renderAppDebugInfo(WiFiClient &client) {
 	float tmp = the_temperature_logger.getLastTemperature();
 	unsigned int del = the_temperature_logger.getLastDelayTime();
+	send_std_section_header(client, "App data:");
 	client.printf_P(debug_page_form_extra, tmp, del);
+	send_std_section_trailer(client);
 }
 
 
