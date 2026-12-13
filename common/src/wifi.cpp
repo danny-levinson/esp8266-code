@@ -336,7 +336,8 @@ void wifi::fsmTick() {
             lastStaSuccess = millis();
             otaInitialized = false;
             reconnectBackoff = WIFI_RETRY_DELAY_MS;
-            SPRNTF(1, "connected! after %f seconds\n", (millis() - lastStaStartTime) / 1000.0);
+            SPRNTF(1, "connected! after %0.3f seconds as %s to %s at %s, rssi: %d\n", (millis() - lastStaStartTime) / 1000.0,
+            		WiFi.hostname().c_str(), WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
             setState(WIFI_STATE_STA_CONNECTED);
         } else if (elapsed(WIFI_CONNECT_TIMEOUT_MS)) {
             // Initial STA failed → go to AP
