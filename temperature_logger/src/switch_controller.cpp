@@ -156,7 +156,6 @@ void SwitchController::pollSwitchState() {
 static const char *save_button_text = "Save switch configuration changes";
 
 static const char switch_config_section[] PROGMEM = R"=====(
-<style scoped="">#swtoast.htmx-settling { opacity: 100; } #swtoast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
 <span id="switchdata">
 <form autocomplete="off" style="display: inline;" hx-get="/setswitchparameters" hx-target="#switchdata" hx-swap="innerHTML settle:3s">
 <label for="swname" title="Name given to the switch, as known to the switching device">Name:&nbsp;
@@ -198,7 +197,7 @@ static char switch_action_section[] PROGMEM = R"=====(
 )=====";
 
 static char switch_section_toast[] PROGMEM = R"=====(
-<span id="swtoast" hx-swap-oob="true"> %s </span>
+<span id="swtoast" class="toast" hx-swap-oob="true"> %s </span>
 )=====";
 
 static char switch_section_close[] PROGMEM = R"=====(

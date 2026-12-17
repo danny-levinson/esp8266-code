@@ -37,6 +37,7 @@ void WebHandler::registerAppRoutes(bool asStation) {
 	httpServer.on("/settemperatureoffset", HTTP_GET, [this]() { this->setTemperatureOffset(); });
 	httpServer.on("/toast", HTTP_GET, [this]() { this->simpleTimeToast(); });
 
+	httpServer.on("/sync", HTTP_GET, [this]() { this->syncBuffer(); });
 	httpServer.on("/flushrecords", HTTP_GET, [this]() { this->flushRecords(); });
 	httpServer.on("/togglemsgsauto", HTTP_GET, [this]() { this->toggleMessagesAutoUpdate(); });
 	httpServer.on("/updatemessages", HTTP_GET, [this]() { this->updateMessages(); });
@@ -287,10 +288,14 @@ void WebHandler::configSendPage() {
 
 // =============================== Time Section ===============================
 
+// test hdmx - insert after form with hx-get="/settimeparameters"
+// <span hx-get="/toast" hx-trigger="load" hx-target="#timeToast" hx-swap="innerHTML settle:3s"></span>
+
+// see std_page_header2 in WebHandlerBase.cpp for class style
+//<style scoped="">#timeToast.htmx-settling { opacity: 100; } #timeToast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
+
 static char timeInfoSection[] PROGMEM = R"=====(
-<style scoped="">#timeToast.htmx-settling { opacity: 100; } #timeToast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
 <form autocomplete="off" style="display:inline;" hx-get="/settimeparameters" hx-target="this" hx-swap="outerHTML settle:3s">
-<span hx-get="/toast" hx-trigger="load" hx-target="#timeToast" hx-swap="innerHTML settle:3s"></span>
 Universal:&nbsp;%s &nbsp;&nbsp;&nbsp;&nbsp; Local:&nbsp;%s
 <br/>
 <label for="tzone" title="Specify the timezone in hours ahead of GMT">
@@ -306,7 +311,7 @@ Time zone: <input type="number" value="%d" id="tzone" name="tzone" min="-12" max
 <button class="btn" hx-get="/resettimeparameters" title="Revert the time parameters">Cancel</button>
 &nbsp;
 </form>
-<span id="timeToast" hx-swap-oob="true"> %s </span>
+<span id="timeToast" class="toast" hx-swap-oob="true"> %s </span>
 )=====";
 
 void WebHandler::sendTimeInfo(WiFiClient &client, const char *toast) {
@@ -356,7 +361,6 @@ void WebHandler::getTestButton() {
 // =============================== Temperature Section ===============================
 
 static char temperatureInfoSection[] PROGMEM = R"=====(
-<style scoped="">#tempToast.htmx-settling { opacity: 100; } #tempToast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
 <form autocomplete="off" style="display:inline;" hx-get="/settemperatureoffset" hx-target="this" hx-swap="outerHTML settle:3s">
 Raw:&nbsp;%s&deg;C &nbsp;&nbsp;&nbsp;&nbsp; Offset temp:&nbsp;%s&deg;C
 <br/>
@@ -367,7 +371,7 @@ Temperature offset: <input type="number"  value="%0.1f" id="calib" name="calib" 
 <button class="btn" hx-get="/resettemperatureoffset" title="Revert the temperature offset">Cancel</button>
 &nbsp;
 </form>
-<span id="tempToast" hx-swap-oob="true"> %s </span>
+<span id="tempToast" class="toast" hx-swap-oob="true"> %s </span>
 )=====";
 
 void WebHandler::sendTemperatureInfo(WiFiClient &client, const char *toast) {
@@ -417,10 +421,8 @@ Auto update:
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 <button hx-get="/updatemessages" hx-target="#logmsgs" hx-swap="outerHTML">Update messages now</button>
 &nbsp;
-<style scoped="">#msgsToast.htmx-settling { opacity: 100; } #msgsToast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
-<span id="msgsToast" hx-swap-oob="true"> %s </span>
+<span id="msgsToast" class="toast" hx-swap-oob="true"> %s </span>
 <div style="line-height: 0.70;"><br/></div>
-</small>
 )=====";
 
 static char autoUpdatePollSection[] PROGMEM = R"=====(
@@ -452,14 +454,14 @@ void WebHandler::sendMessagesInfo(WiFiClient &client) {
 			"init");
 	client.printf_P(autoUpdatePollSection);
 	sendMessageUpdatePollSection(client);
-	client.printf("</span>");
+	client.printf("</span>");		// closing autoUpdatePollSection
 }
 
 void WebHandler::flushRecords() {
 	the_temperature_logger.getStore().flush();
 	WiFiClient &client = sendHeaderToClient();
 	MSGV("flushing temperature records");
-	client.printf("%d <span id=\"msgsToast\" hx-swap-oob=\"true\" hx-swap=\"outerHtml settle:3s\">flushed</span>",
+	client.printf("%d <span id=\"msgsToast\" class=\"toast\" hx-swap-oob=\"true\" hx-swap=\"outerHtml settle:3s\">flushed</span>",
 			the_temperature_logger.getStore().availableInStore());
 }
 
@@ -501,7 +503,7 @@ static char scrollLogToBottom[] PROGMEM = R"=====(
 #define MAXLOGLINESSHOWN 80
 
 static char dataAreaDefn[] PROGMEM = R"=====(
-<textarea readonly id="logmsgs" autocomplete="off" name="textbox" cols="120" rows="17.5" style="font-size:smaller;">
+<textarea readonly id="logmsgs" autocomplete="off" name="textbox" cols="120" rows="17.5" style="font-size:small;">
 )=====";
 
 int WebHandler::sendMessagesData(WiFiClient &client) {
@@ -553,6 +555,13 @@ void WebHandler::updateMessages() {
 
 // =========================================================================================
 // other functions
+
+// used by grab-data.py
+
+void WebHandler::syncBuffer() {
+	the_temperature_logger.getStore().flush();
+	httpServer.send(200, "text/plain", "OK\n");
+}
 
 // list file system contents raw to client
 // note: doesn't seem to be any way of get a count of # of files

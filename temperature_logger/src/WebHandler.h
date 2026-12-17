@@ -85,6 +85,7 @@ private:
 
 	void getTestButton();
 
+	void syncBuffer();
 	void flushRecords();
 	void listFilesToClient();
 	void getRawFile();

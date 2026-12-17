@@ -182,6 +182,7 @@ static char *std_page_header2 PROGMEM = R"=====(
           integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg"
           crossorigin="anonymous"></script>
 <style>input, button { font-family: Arial,Helvetica,sans-serif; font-size:smaller; }</style>
+<style>.toast.htmx-settling { opacity: 100; } .toast { background: #E1F0DA; opacity: 0; transition: opacity 3s ease-out; }</style>
 )=====";
 
 static char *std_page_header3 PROGMEM = R"=====(
@@ -244,6 +245,7 @@ static char debug_page_files_section_start[] PROGMEM = R"=====(
   <input type="file" name="file" value="index.html" />
   <input class="button" type="submit" value="Upload" />
 </form>
+<span id="files1Toast" hx-swap-oob="true"> %s </span>
 <div style="line-height:0.4;"><br/></div>
 <form autocomplete="off" method=GET action="dbggetfile">
   <select id="fileselect" name="file" size="3" style="font-size:smaller;">
@@ -254,6 +256,7 @@ static char debug_page_files_section_end[] PROGMEM = R"=====(
   <input type=submit name="subaction" value="Download" />
   <input type=submit name="subaction" value="Delete" />
 </form>
+<span id="files2Toast" hx-swap-oob="true"> %s </span>
 )=====";
 
 static char debug_page_time_section[] PROGMEM = R"=====(
