@@ -35,11 +35,11 @@
 
 #include "wifi.h"
 
-#include "SerialDebugHelper.h"
 #include "MorseSender.h"
 #include "NTPtime.h"
 #include "CrashLog.h"
 #include "WebHandlerBase.h"
+#include "MsgLogHandler.h"
 
 /*
 States:
@@ -118,13 +118,13 @@ void wifi::setup(WebHandlerBase *webhandler,
 
     if (net_settings && net_settings->settingsExist()) {
         net_settings->read(WIFI_FIELD_MAX_LEN, client_name, ssid, pass);
-        SPRTLN(1, "read net settings in setup");
+        MSGV("wifi - read net settings in setup");
     } else {
         client_name[0] = '\0';
     }
     if (client_name[0] != '\0') {
-    	if (! WiFi.hostname(client_name)) SPRNTF(1, "WiFi.hostname() failed (%s)\r\n", client_name);
-    	SPRNTF(1, "hostname set to %s in setup\r\n", client_name);
+    	if (! WiFi.hostname(client_name)) MSGV("wifi - WiFi.hostname() failed (%s)", client_name);
+    	MSGV("wifi - hostname set to %s in setup", client_name);
     }
 
     the_webhandler = webhandler;
@@ -182,7 +182,7 @@ void wifi::showState(WifiState state) {
 	if (state != laststate) {								// should always be true
 		const char *nm = 0; char newcode = 'x';
 		nm = getStateName(state, &newcode);
-		SPRNTF(1, "state: %s\r\n", nm);
+		MSGV("wifi - state: %s", nm);
 		morse_signaller->signal(newcode);
 		laststate = state;
 		lastname = nm;
@@ -192,7 +192,7 @@ void wifi::showState(WifiState state) {
 	}
 	if (++ditto_count % ditto_limit == 0) {
 		if (ditto_limit < 3000) ditto_limit *= 2;
-		SPRNTF(1, "state: %s (%d)\r\n", lastname, ditto_count);
+		MSGV("wifi - state: %s (%d)", lastname, ditto_count);
 	}
 }
 
@@ -202,6 +202,10 @@ void wifi::setState(WifiState newstate) {
 		state = newstate;
 		lastUptimeTick = stateStartTime = millis();
 		showState(newstate);
+        if (newstate == WIFI_STATE_STA_CONNECTED) {
+        	MSGV("wifi - connected as %s to %s at %s, rssi: %d",
+        		WiFi.hostname().c_str(), WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+        }
 	}
 }
 
@@ -235,7 +239,7 @@ void wifi::startAP() {
     WiFi.softAP(ap_ssid, "configure123", 1);
 
     // Start DNS server
-    SPRTLN(2, "starting dns server");
+    MSGV("wifi - starting dns server");
     IPAddress apIP = WiFi.softAPIP();
     dns.start(DNS_PORT, "*", apIP);
 
@@ -247,31 +251,31 @@ void wifi::startAP() {
 void wifi::startSTA() {
     // If no settings exist → go straight to AP mode
     if (!net_settings || !net_settings->settingsExist()) {
-    	SPRTLN(1, "no net settings in startSTA()");
+    	MSGV("wifi - no net settings in startSTA()");
         startAP();
         return;
     }
 
     // Settings exist → read them
-    SPRTLN(3, "have net settings in startSTA()");
+    MSGV("wifi - have net settings in startSTA()");
     char client_name[WIFI_FIELD_MAX_LEN + 1];
     char ssid[WIFI_FIELD_MAX_LEN + 1];
     char pass[WIFI_FIELD_MAX_LEN + 1];
 
-    SPRTLN(3, "reading net settings");
+    //MSGV("wifi - reading net settings");
     net_settings->read(WIFI_FIELD_MAX_LEN, client_name, ssid, pass);
-    SPRTLN(1, "read net settings in startSTA");
+    MSGV("wifi - read net settings in startSTA");
 
     // Begin STA mode
     if (! WiFi.hostname().equals(client_name)) {
-    	if (! WiFi.hostname(client_name)) SPRNTF(1, "WiFi.hostname() failed (%s)\r\n", client_name);
-    	SPRNTF(1, "hostname reset to %s\r\n", client_name);
+    	if (! WiFi.hostname(client_name)) MSGV("wifi - WiFi.hostname() failed (%s)", client_name);
+    	MSGV("wifi - hostname reset to %s", client_name);
     }
-    if (! WiFi.mode(WIFI_STA)) SPRTLN(1, "WiFi.mode() failed");
+    if (! WiFi.mode(WIFI_STA)) MSGV("wifi - WiFi.mode() failed");
     WiFi.begin(ssid, pass);
     lastStaStartTime = millis();
 
-    SPRTLN(1, "started STA mode, setting up webhandling");
+    MSGV("wifi - started STA mode, setting up webhandling");
     the_webhandler->setupWebhandling(true);   // STA mode
 
     // Transition to STA_CONNECTING
@@ -336,12 +340,11 @@ void wifi::fsmTick() {
             lastStaSuccess = millis();
             otaInitialized = false;
             reconnectBackoff = WIFI_RETRY_DELAY_MS;
-            SPRNTF(1, "connected! after %0.3f seconds as %s to %s at %s, rssi: %d\n", (millis() - lastStaStartTime) / 1000.0,
-            		WiFi.hostname().c_str(), WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+            MSGV("wifi - connected! after %0.3f seconds", (millis() - lastStaStartTime) / 1000.0);
             setState(WIFI_STATE_STA_CONNECTED);
         } else if (elapsed(WIFI_CONNECT_TIMEOUT_MS)) {
             // Initial STA failed → go to AP
-        	SPRNTF(1, "connect failed after %f seconds\n", (millis() - lastStaStartTime) / 1000.0);
+        	MSGV("wifi - connect failed after %f seconds", (millis() - lastStaStartTime) / 1000.0);
             staFailCount++;
             lastStaFailure = millis();
             reconnectBackoff = WIFI_RETRY_DELAY_MS;
@@ -351,7 +354,7 @@ void wifi::fsmTick() {
         break;
 
     case WIFI_STATE_STA_CONNECTED:
-        if (!otaInitialized) {
+        if (! otaInitialized) {
             char client_name[WIFI_FIELD_MAX_LEN + 1];
             char ssid[WIFI_FIELD_MAX_LEN + 1];
             char pass[WIFI_FIELD_MAX_LEN + 1];
@@ -378,7 +381,7 @@ void wifi::fsmTick() {
 
     case WIFI_STATE_STA_FAILED:
         // Retry STA before falling back to AP mode
-    	SPRNTF(1, "fallback - time since last retry: %d, reconnectBackoff: %d\r\n", millis()-lastRetry, reconnectBackoff);
+    	MSGV("wifi - fallback - time since last retry: %d, reconnectBackoff: %d", millis()-lastRetry, reconnectBackoff);
         if ((millis() - lastRetry) <= reconnectBackoff) {
             lastRetry = millis();
             WiFi.disconnect();						// Try STA again
@@ -442,7 +445,7 @@ void wifi::fsmTick() {
             lastStaSuccess = millis();
             otaInitialized = false;
             reconnectBackoff = WIFI_RETRY_DELAY_MS;
-            SPRNTF(1, "reconnected! after %f seconds\n", (millis() - lastStaStartTime) / 1000.0);
+            MSGV("wifi - reconnected! after %f seconds", (millis() - lastStaStartTime) / 1000.0);
             setState(WIFI_STATE_STA_CONNECTED);
             break;
         }
