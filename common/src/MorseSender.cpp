@@ -2,7 +2,6 @@
 #include "MorseSender.h"
 
 #include <pgmspace.h>
-#include "SerialDebugHelper.h"
 
 /*
  * Morse is signalled on the internal LED.
@@ -90,8 +89,8 @@ public:
         if (c == ' ' || c == '.') {
             writeLED(false);
             nextChange = now + (c == ' ' ? GAP_WORD : 2 * GAP_WORD);
-            SPRTLN(2, nextChange);
-            SPRTLN(2, "end word");
+            //SPRTLN(2, nextChange);
+            //SPRTLN(2, "end word");
             return;
         }
 

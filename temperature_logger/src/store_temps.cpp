@@ -8,7 +8,6 @@
 #include <Arduino.h>
 
 #include "NTPtime.h"
-#include "SerialDebugHelper.h"
 #include "MsgLogHandler.h"
 
 #include "temperature_filing.h"
@@ -100,7 +99,7 @@ void TemperatureStore::pushReading(float tmp) {
 		evtime = millis();
 		flags = 1;
 	}
-	if (DEBUG) {
+	if (0) {				// was DEBUG from SerialDebugHelper
 		MSGV("pushing temperature record of '%f' at %lu", tmp, evtime);
 	}
 	//if (isSwitchOn()) flags |= 8;				// TBD

@@ -8,13 +8,13 @@
 
 #include "WebSocket.h"
 
-#include "SerialDebugHelper.h"
 #include "ArduinoJson.h"
 
 #include "FileSys.h"
 #include "CommonGlobals.h"
 
 #include "damper.h"
+#include "MsgLogHandler.h"
 
 
 // definitions of global constants declared in CommonGlobals & set by ui; initialized from file system file
@@ -59,22 +59,22 @@ void WebSocketApp::handleAppWebSocketMessage(uint8_t num,
 {
 	//String pfx = "["+String(num)+"] ";		// num is the websocket connection id if needed for feedback
     if (type != WStype_TEXT) {
-    	SPRNTF(1, "message of unknown type '%d' ignored\n", type);
+    	MSGV("message of unknown type '%d' ignored\n", type);
     	return;
 	} else  if (strstr((char*)payload, "/activatemanual") != NULL) {
-		SPRTLN(1, "manualactive was clicked");
+		MSGV( "manualactive was clicked");
 		do_activatemanual(num);
 	} else  if (strstr((char*)payload, "/activateauto") != NULL) {
-		SPRTLN(1, "autoactive was clicked");
+		MSGV( "autoactive was clicked");
 		do_activateauto(num);
 	} else  if (strstr((char*)payload, "/opendamper") != NULL) {
-		SPRTLN(1, "opendamper was clicked");
+		MSGV( "opendamper was clicked");
 		do_opendamper(num);
 	} else  if (strstr((char*)payload, "/closedamper") != NULL) {
-		SPRTLN(1, "closedamper was clicked");
+		MSGV("closedamper was clicked");
 		do_closedamper(num);
 	} else {
-		SPRNTF(1, "bad socket request: %s\n", payload);
+		MSGV("bad socket request: %s", payload);
 	}
 
 /*	Examples of other messages we might want to handle:

@@ -48,7 +48,7 @@
  *
  */
 
-#include "SerialDebugHelper.h"
+#include "MsgLogHandler.h"
 
 RobustNTPClient::RobustNTPClient(const char *s1,
                                  const char *s2,
@@ -126,7 +126,7 @@ bool RobustNTPClient::readResponse(uint32_t &epoch) {
     const uint32_t seventyYears = 2208988800UL;
     epoch = secsSince1900 - seventyYears;
 
-    SPRNTF(1, "EPOCH = %lu\n", epoch);
+    MSGV("EPOCH = %lu", epoch);
     return true;
 }
 

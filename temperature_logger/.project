@@ -112,6 +112,11 @@
 			<location>/Users/Danny/Documents/Arduino/libraries/OneWire</location>
 		</link>
 		<link>
+			<name>libraries/SerialDebug</name>
+			<type>2</type>
+			<locationURI>ECLIPSE_HOME/arduinoPlugin/libraries/SerialDebug/0.9.82</locationURI>
+		</link>
+		<link>
 			<name>libraries/WebSockets</name>
 			<type>2</type>
 			<location>/Users/Danny/Documents/Arduino/libraries/WebSockets</location>

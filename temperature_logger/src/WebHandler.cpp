@@ -74,7 +74,7 @@ WebHandler::WebHandler(const char *genericname) : WebHandlerBase(genericname),
 // via Simple Service Discovery Protocol
 
 void WebHandler::setupSSDP() {
-	Serial.printf("Starting SSDP...\n");
+	MSGV("Starting SSDP...");
 	SSDP.setSchemaURL("description.xml");
 	SSDP.setHTTPPort(80);
 	char namebuf[160];

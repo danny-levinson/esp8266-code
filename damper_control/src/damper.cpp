@@ -11,7 +11,6 @@
 
 #include <Servo.h>
 
-#include "SerialDebugHelper.h"
 #include "DelayTimings.h"
 
 // The Servo library is kept locally in: ~/Library/Arduino15/packages/esp8266/hardware/esp8266/2.5.0/libraries
@@ -77,8 +76,8 @@ void Damper::loop_damper() {
 	myservo.write(curpos);
 #if DEBUG
 	static int n_in_line = 0;
-	SPRNTF(1, "%d, ", curpos);
-	if (n_in_line++ > 30) { SPRTLN(1, ""); n_in_line = 0; }
+	Serial.printf("%d, ", curpos);
+	if (n_in_line++ > 30) { Serial.printf""); n_in_line = 0; }
 #endif
 	lastmvmttime = millis();
 }

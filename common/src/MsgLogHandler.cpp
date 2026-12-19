@@ -9,7 +9,7 @@
 #include "FileSys.h"
 
 #include "RotatingFileAppender.h"
-#include "SerialDebugHelper.h"
+#include "SerialDebugHelper.h"				// needed for DEBUG=1
 #include "DelayTimings.h"
 #include "NTPtime.h"
 #include "MsgLogHandler.h"

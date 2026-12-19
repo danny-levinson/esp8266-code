@@ -5,10 +5,10 @@
 
 #include "StandardHelpers.h"
 
+#include "SerialDebugHelper.h"			// needed to set DEBUG
 #include "MorseSender.h"
 #include "DelayTimings.h"
 #include "FileSys.h"
-#include "SerialDebugHelper.h"
 #include "MsgLogHandler.h"
 #include "wifi.h"
 #include "WebHandlerBase.h"

@@ -8,7 +8,6 @@
 #include "CommonGlobals.h"
 
 #include "DataSaver.h"
-#include "SerialDebugHelper.h"
 #include "MsgLogHandler.h"
 
 int cg_tzone = 0, cg_dst = 0, cg_offset = 0;
@@ -53,7 +52,7 @@ bool CommonGlobals::dataWasInitialised() {
 bool CommonGlobals::restoreDataFromFile() {
     File f = FileSys.open(curdatafilename, "r");
     if (! f) {
-    	SPRNTF(1, "can't open data file '%s' for reading\n", curdatafilename); // @suppress("Method cannot be resolved")
+    	MSGV("can't open data file '%s' for reading", curdatafilename); // @suppress("Method cannot be resolved")
     	data_was_initialised = false;
     	return false;
     }
@@ -78,7 +77,7 @@ bool CommonGlobals::restoreDataFromFile() {
     }
     data_was_initialised = true;
     common_globals.restore();			// override values of time modifiers from common repository
-    SPRNTF(1, "Restored data from file: tzone = %d, dst = %d, offset = %d\n", cg_tzone, cg_dst, cg_offset); // @suppress("Method cannot be resolved")
+    MSGV("Restored data from file: tzone = %d, dst = %d, offset = %d", cg_tzone, cg_dst, cg_offset); // @suppress("Method cannot be resolved")
    	return true;
 }
 
@@ -94,8 +93,7 @@ bool CommonGlobals::saveDataToFile() {
 	if (FileSys.exists(curdatafilename)) FileSys.rename(curdatafilename, bkpdatafilename);
 	FileSys.rename(newdatafilename, curdatafilename);
 	data_was_initialised = true;
-    SPRNTF(1, "saved data to file, offset %d, tzone: %d, dst: %d\n", cg_offset, cg_tzone, cg_dst);
-	SPRTLN(1, "data saved to file");
+	MSGV("saved data to file, offset %d, tzone: %d, dst: %d", cg_offset, cg_tzone, cg_dst);
 	bool r = common_globals.save();				// save time mods, etc, to the common repository
 	restoreDataFromFile();
 	return r;
@@ -116,10 +114,10 @@ void CommonGlobals::showGVars() {
 		sprintf(p, "%s=%d, ", g_data_with_names[i].uiname, *g_data_with_names[i].gvar);
 		p += strlen(p);
 		if (p - outstr > 50) {
-			SPRTLN(1, outstr); p = outstr; outstr[0] = '\0';
+			MSGV(outstr); p = outstr; outstr[0] = '\0';
 		}
 	}
-	if (p != outstr) SPRTLN(1, outstr);
+	if (p != outstr) MSGV(outstr);
 	saveDataToFile();
 }
 
@@ -137,13 +135,13 @@ void CommonGlobals::setVarByName(char *varname, int varval, int radio) {
 	for (int i=0; g_data_with_names[i].gvar != NULL; i++) {
 		if (strcmp(varname, g_data_with_names[i].uiname) == 0) {
 			*(g_data_with_names[i].gvar) = varval;
-			SPRTLN(1, String("set ")+varname+" to "+String(varval));
+			MSGV("set %s to %d", varname, varval);
 			if (radio) {
 				for (int j=0; g_data_with_names[j].gvar != NULL; j++) {
 					int n = strlen(varname) - 1;
 					if (j != i && strncmp(varname, g_data_with_names[j].uiname, n) == 0) {
 						*(g_data_with_names[j].gvar) = 0;
-						SPRTLN(1, String("set ")+g_data_with_names[j].uiname+" to 0");
+						MSGV("set %s to 0", g_data_with_names[j].uiname);
 					}
 				}
 			}
@@ -151,6 +149,6 @@ void CommonGlobals::setVarByName(char *varname, int varval, int radio) {
 			return;
 		}
 	}
-	SPRTLN(1, String("gvar matching '")+varname+"' not found");
+	MSGV("gvar matching '%s' not found", varname);
 }
 

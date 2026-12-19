@@ -8,7 +8,6 @@
 
 #include "WebSocket.h"
 
-#include "SerialDebugHelper.h"
 #include "ArduinoJson.h"
 
 #include "FileSys.h"
@@ -44,7 +43,7 @@ void WebSocketApp::handleAppWebSocketMessage(uint8_t num,	// num is the websocke
 {
 	//MSGV("[%d] (%d) handleAppWebSocketMessage payload: '%s'", num, len, (const char*)payload);
 	if (type != WStype_TEXT && type != WStype_CONNECTED) {
-    	SPRNTF(1, "message of unknown type '%d' ignored\n", type);
+    	MSGV("message of unknown type '%d' ignored", type);
     	return;
     } else  if (strstr((const char*)payload, "/getData?") != NULL) {
 		int dstart = 0, ndata = 0, nskip = 1, sqnum = 0;
@@ -60,7 +59,7 @@ void WebSocketApp::handleAppWebSocketMessage(uint8_t num,	// num is the websocke
 		sendUpdate(lasttime, nskip, sqnum);
 		// end graph handling
 	} else {
-		SPRNTF(1, "bad socket request: %s\n", payload);
+		MSGV("bad socket request: %s", payload);
 	}
 }
 

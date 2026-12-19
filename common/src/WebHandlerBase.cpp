@@ -20,13 +20,10 @@
 
 #include "WebHandlerBase.h"
 
-#include "SerialDebugHelper.h"
 #include "MsgLogHandler.h"
 #include "WebSocketBase.h"
 
 static const char *baseVersion = "1.0";		// represents base part of version for entire common suite
-
-#define MSG(x) SPRTLN(1, x)
 
 
 // note: the version of the server in the eclipse cdt does not delete its handlers
@@ -60,7 +57,7 @@ void WebHandlerBase::registerCommonRoutes(bool as_station) {
 		httpServer.begin();
 	}
 	if (as_station) {
-		MSG("Getting data from file system & starting web sockets");
+		MSGV("Getting data from file system & starting web sockets");
 		//restoreLibraryData();							// tuning data, restored already in setupWebhandling
 		//restoreAppData();								// e.g. calibrations
 		if (webSocketHandler) webSocketHandler->setupWebsocket();
@@ -157,7 +154,7 @@ void WebHandlerBase::handleIgnore() {
 void WebHandlerBase::handleGeneric() {
 	String path = httpServer.uri();
 	if (handleFileRead(path)) return;
-	SPRNTF(1, "handle_generic: %s\r\n", path.c_str());
+	MSGV("handle_generic: %s", path.c_str());
 	if (WiFi.getMode() == WIFI_AP) {
 		sendSettingsPage();
 	} else {
@@ -243,7 +240,7 @@ Connected as: &nbsp; %s &nbsp; to: &nbsp; %s &nbsp; at: &nbsp; %s,
 static char debug_page_files_section_start[] PROGMEM = R"=====(
 <form autocomplete="off" method="POST" action="dbgputfile" enctype="multipart/form-data">
   <input type="file" name="file" value="index.html" />
-  <input class="button" type="submit" value="Upload" />
+  <button class="btn" type="submit" title="Upload the selected file">Upload</button>
 </form>
 <span id="files1Toast" hx-swap-oob="true"> %s </span>
 <div style="line-height:0.4;"><br/></div>
@@ -298,7 +295,7 @@ Delay time:&nbsp;
 
 WiFiClient &WebHandlerBase::renderCommonDebugInfo() {
 	WiFiClient &client = sendHeaderToClient();
-	MSG("sending debug page");
+	MSGV("sending debug page");
 	char linebuf[120], *ttlextn = " Debug";
 	strcat(stpncpy(linebuf, textname, 120-strlen(ttlextn)), ttlextn);
 	send_std_page_header(client, linebuf, true);
@@ -317,27 +314,26 @@ WiFiClient &WebHandlerBase::renderCommonDebugInfo() {
 			WiFi.hostname().c_str(), WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
 
 	send_std_section_header(client, "Files:");
-	client.printf_P(debug_page_files_section_start);
+	client.printf_P(debug_page_files_section_start, "init");
 	Dir dir = FileSys.openDir("/");
 	while (dir.next()) {                      // List the file system contents
 		String fileName = dir.fileName();
 		size_t fileSize = dir.fileSize();
 		client.printf("  <option value=\"%s\">%s,  (%d bytes)</option>\r\n", fileName.c_str(), fileName.c_str(), fileSize);
 	}
-	client.printf_P(debug_page_files_section_end);
-	send_std_section_trailer(client);
+	client.printf_P(debug_page_files_section_end, "init");
 
+	send_std_section_trailer(client);
 	send_std_section_header(client, "Local time modifiers:");
 	common_globals.restore();
 	char tmsgbufgmt[40], tmsgbuflcl[40];
 	long epoch = NTPtimeManager.getEpoch();
 	NTPtimeManager.getTimeString(40, tmsgbufgmt, epoch);
 	NTPtimeManager.getTimeString(40, tmsgbuflcl, NTPtimeManager.getAdjustedTime(cg_tzone, cg_dst, cg_offset));
-	SPRNTF(1, "Sending time data (hdlr): %d, %d, %d\n", cg_tzone, cg_dst, cg_offset);
+	MSGV("Sending time data (hdlr): %d, %d, %d", cg_tzone, cg_dst, cg_offset);
 	client.printf_P(debug_page_time_section,
 			tmsgbufgmt, epoch, tmsgbuflcl, cg_tzone, cg_dst ? "checked" : "", cg_offset);
 	send_std_section_trailer(client);
-
 	send_std_section_header(client, "Recent loop times:");
 	client.printf_P(debug_page_loop_timing_section_start);
 	float sum = 0, sumsq = 0, mean = 0, devn = 1; int n = 0, minn = 0, maxn = 0;
@@ -352,7 +348,6 @@ WiFiClient &WebHandlerBase::renderCommonDebugInfo() {
 			n, mean, sqrt((sumsq-mean*sum)/(n-1)),
 			get_delay_time());
 	send_std_section_trailer(client);
-
 	send_std_section_header(client, "Wifi performance monitoring:");
 	client.printf("<table>\r\n");
 	client.printf("<tr><td>Connects: %d</td><td>Fails: %d</td><td>Fallbacks: %d</td></tr>\r\n",
@@ -446,7 +441,7 @@ void WebHandlerBase::debugGetFile() {
 		if (httpServer.argName(i).equals("file")) fname = httpServer.arg(i);
 		if (httpServer.argName(i).equals("subaction")) action = httpServer.arg(i);
 	}
-	MSG("debug_get_file: " + fname + ", action: " + action);
+	MSGV("debug_get_file: %s, action: ", fname.c_str(), action.c_str());
 	if (action.equals("Download")) {
 		if (FileSys.exists(fname)) {
 			File file = FileSys.open(fname, "r");
@@ -463,10 +458,10 @@ void WebHandlerBase::debugGetFile() {
 			httpServer.send(200, "text/plain", "file deleted");
 		}
 	} else {
-		MSG("unknown action in debug_get_file");
+		MSGV("unknown action in debug_get_file");
 		httpServer.send(404, "text/plain", "unknown action");
 	}
-	MSG("File not found in debug_get_file");
+	MSGV("File not found in debug_get_file");
 	httpServer.send(404, "text/plain", "file not found");
 }
 
@@ -478,7 +473,7 @@ void WebHandlerBase::debugPutFile() {
 	if (upload.status == UPLOAD_FILE_START) {
 	    String filename = upload.filename;
 	    if (! filename.startsWith("/")) filename = "/"+filename;
-	    MSG("debug_put_file "+filename);
+	    MSGV("debug_put_file %s", filename.c_str());
 	    fsUploadFile = FileSys.open(filename, "w");            // Open the file for writing in file system (create if it doesn't exist)
 	    filename = String();
 	} else if (upload.status == UPLOAD_FILE_WRITE) {
@@ -489,7 +484,7 @@ void WebHandlerBase::debugPutFile() {
 	} else if (upload.status == UPLOAD_FILE_END) {
 	    if (fsUploadFile) {                                    // If the file was successfully created
 	    	fsUploadFile.close();                               // Close the file again
-	    	MSG("\r\nhandleFileUpload END Size: "); MSG(upload.totalSize);
+	    	MSGV("handleFileUpload END Size: %d", upload.totalSize);
 	    	httpServer.sendHeader("Location", "/debug");      // Redirect the client back to the debug page
 	    	httpServer.send(303);
 	    } else {
@@ -535,7 +530,7 @@ function maybereset() {
 )=====";
 
 void WebHandlerBase::sendSettingsPage() {
-	MSG("serving settings page");
+	MSGV("serving settings page");
 	WiFiClient client = httpServer.client();
 	//SPRNTF(1, "connect for '%s' from %s\r\n", HTTP.uri().c_str(), client.remoteIP().toString().c_str());
 	const int maxcflen = MAXNAMELEN+1;
@@ -553,33 +548,33 @@ void WebHandlerBase::saveSettings() {
 		if (httpServer.argName(i).equals("resetaction")) action = httpServer.arg(i);
 	}
 	if (action.equals("Submit")) {
-		MSG("saving settings");
+		MSGV("saving settings");
 		String pubname = httpServer.arg("cname");
 		String netname = httpServer.arg("nname");
 		String netpass = httpServer.arg("npass");
 		if (pubname.length() >= MAXNAMELEN || netname.length() >= MAXNAMELEN || netpass.length() >= MAXNAMELEN) {
-			MSG("settings parameter too long");
+			MSGV("settings parameter too long");
 			httpServer.send(400, "text/plain", "Bad request denied.");
 			return;
 		}
 		WiFiClient client = httpServer.client();
 		if (net_settings->save(pubname.c_str(), netname.c_str(), netpass.c_str())) {
-			MSG("saved settings");
+			MSGV("saved settings");
 			httpServer.send(200, "text/plain", "Settings saved.");
 			wifi_settings_changed();
 		} else {
-			MSG("save of settings failed (string too long? file system error?");
+			MSGV("save of settings failed (string too long? file system error?");
 			httpServer.send(200, "text/plain", "Settings rejected; try again.");
 		}
 	} else if (action.equals("Reset everything")) {
-		MSG("resetting everything");
+		MSGV("resetting everything");
 		net_settings->remove();
 		common_globals.deleteDataFromFile();
 		httpServer.send(200, "text/plain", "Net settings have been deleted");	// (except for the bkp settings file)
 		delay(1000);
 		wifi_settings_changed();
 	} else {
-		MSG("bad request from settings page");
+		MSGV("bad request from settings page");
 		httpServer.send(404, "text/plain", "Request not understood.");
 	}
 }
@@ -639,7 +634,7 @@ void WebHandlerBase::loopWebhandling() {
 			static bool doneshowtime = false;
 			if (! doneshowtime) {
 				char tmbuff[20];
-				SPRNTF(1, "%s\n", NTPtimeManager.getTimeString(20, tmbuff, NTPtimeManager.getAdjustedTime(0, 0, 0)));
+				MSGV(NTPtimeManager.getTimeString(20, tmbuff, NTPtimeManager.getAdjustedTime(0, 0, 0)));
 				doneshowtime = true;
 			}
 		}

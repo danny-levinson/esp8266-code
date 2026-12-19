@@ -8,7 +8,7 @@
 
 #include "WebSocket.h"
 
-#include "SerialDebugHelper.h"
+#include "MsgLogHandler.h"
 #include "ArduinoJson.h"
 
 #include "FileSys.h"
@@ -38,10 +38,10 @@ void WebSocketApp::handleAppWebSocketMessage(uint8_t num,
 {
 	//String pfx = "["+String(num)+"] ";		// num is the websocket connection id if needed for feedback
     if (type != WStype_TEXT) {
-    	SPRNTF(1, "message of unknown type '%d' ignored\n", type);
+    	MSGV("message of unknown type '%d' ignored", type);
     	return;
 	} else {
-		SPRNTF(1, "bad socket request: %s\n", payload);
+		MSGV("bad socket request: %s", payload);
 	}
 
 /*	Examples of other messages we might want to handle:

@@ -9,7 +9,7 @@
 #include <ArduinoOTA.h>
 #include "OTAHandler.h"
 
-#include "SerialDebugHelper.h"
+#include "MsgLogHandler.h"
 
 
 OTAHandler::OTAHandler() {
@@ -19,24 +19,24 @@ void OTAHandler::setup(const char *publicname, const char *otapasswd) {
 	  ArduinoOTA.setHostname(publicname);
 	  ArduinoOTA.setPassword(otapasswd);
 	  ArduinoOTA.onStart([]() {
-		SPRTLN(1,"Start OTA");
+		MSGV("Start OTA");
 	  });
 	  ArduinoOTA.onEnd([]() {
-		SPRTLN(1,"\nEnd OTA");
+		MSGV("End OTA");
 	  });
 	  ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
-		SPRNTF(1,"Progress: %u%%\r", (progress / (total / 100)));
+		MSGV("Progress: %u%%\r", (progress / (total / 100)));
 	  });
 	  ArduinoOTA.onError([](ota_error_t error) {
-		SPRNTF(1,"Error[%u]: ", error);
-		if (error == OTA_AUTH_ERROR) { SPRTLN(1,"Auth Failed"); }
-		else if (error == OTA_BEGIN_ERROR) { SPRTLN(1,"Begin Failed"); }
-		else if (error == OTA_CONNECT_ERROR) { SPRTLN(1,"Connect Failed"); }
-		else if (error == OTA_RECEIVE_ERROR) { SPRTLN(1,"Receive Failed"); }
-		else if (error == OTA_END_ERROR) { SPRTLN(1,"End Failed"); }
+		MSGV("Error[%u]: ", error);
+		if (error == OTA_AUTH_ERROR) { MSGV("Auth Failed"); }
+		else if (error == OTA_BEGIN_ERROR) { MSGV("Begin Failed"); }
+		else if (error == OTA_CONNECT_ERROR) { MSGV("Connect Failed"); }
+		else if (error == OTA_RECEIVE_ERROR) { MSGV("Receive Failed"); }
+		else if (error == OTA_END_ERROR) { MSGV("End Failed"); }
 	  });
 	  ArduinoOTA.begin();
-	  SPRTLN(1,"OTA ready");
+	  MSGV("OTA ready");
 }
 
 void OTAHandler::loop() {

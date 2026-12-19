@@ -12,7 +12,6 @@
 #include "WebSocketBase.h"
 #include "CommonGlobals.h"
 
-#include "SerialDebugHelper.h"
 #include "MsgLogHandler.h"
 
 
@@ -131,7 +130,7 @@ void WebSocketBase::sendInitData(uint8_t clientnum) {
 	String jsonout;
 	serializeJson(root, jsonout);
 	//SPRTLN(1, "json string: "+jsonout);
-	SPRTLN(1, "sent bytes: "+String(jsonout.length())); // last measured at 261
+	MSGV("sent bytes: "+String(jsonout.length())); // last measured at 261
 	wsSend(clientnum, jsonout.c_str(), jsonout.length());
 }
 
@@ -162,7 +161,7 @@ void WebSocketBase::loopWebsocket()
 
 void WebSocketBase::sendTimeData(uint8_t clientnum) {
 	int tzone, dst, offset;
-	SPRNTF(1, "Sending time data (sckt): %d, %d, %d\n", cg_tzone, cg_dst, cg_offset);
+	MSGV("Sending time data (sckt): %d, %d, %d", cg_tzone, cg_dst, cg_offset);
 	StaticJsonDocument<100> jsonBuffer;     // .add fails silently if space is insufficient
 	JsonObject root = jsonBuffer.createNestedObject();
 	//root["seqNum"] = seqnum;
@@ -170,7 +169,7 @@ void WebSocketBase::sendTimeData(uint8_t clientnum) {
 	if (NTPtimeManager.isReady()) {
 		static char tmbuff[20];
 		root["curTime"] = NTPtimeManager.getTimeString(20, tmbuff, NTPtimeManager.getAdjustedTime(tzone, dst, offset));
-		SPRNTF(1, "curTime = %s (from %s)\n", root["curTime"], tmbuff);
+		MSGV("curTime = %s (from %s)", root["curTime"], tmbuff);
 	}
 	//SPRNTF(1, "jsonBuffer usage: %d\r\n", jsonBuffer.memoryUsage()); // last measured at 50
 	String jsonout;
